@@ -18,8 +18,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent { App(this) }
     }
-    override fun onStart() {
-        super.onStart(); showing = true
+    override fun onStart() { super.onStart(); showing = true }
+    override fun onResume() {
+        super.onResume()
         // coming back from Android's settings, or with an app installed since
         Suite.work.launch { Phone.look(); ListenService.match() }
     }

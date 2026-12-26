@@ -26,7 +26,7 @@ def find(label, tries=12, scroll=False):
     for i in range(tries):
         for n in nodes():
             if label in (n.get("text") or "") or label in (n.get("content-desc") or ""):
-                if box(n)[3] < 2100 or not scroll: return n
+                if box(n)[3] < 2330 or not scroll: return n
         crash(f"looking for {label}")
         if scroll: sh("input swipe 540 1500 540 900 300")
         time.sleep(1.5)

@@ -129,7 +129,7 @@ pub fn screen(c: &Core, id: &str) -> Value {
             apps.extend(found.iter().map(|(id, h)| toggle(&format!("connect:{id}"), &h.name, c.allowed(id).connected, "")));
             if found.is_empty() { apps.push(note("None of your apps can be connected yet. You can install them on the Apps page.")) }
             page("Welcome to TurboSuite", vec![
-                section("Language", language(c)), section("Permissions", permissions(c, false)), section("Your apps", apps),
+                section("Speech", language(c)), section("Permissions", permissions(c, false)), section("Your apps", apps),
                 section("Gemini", gemini(c)), section("Home", home(c)), section("", vec![button("Start", "welcomed", true)])])
         }
         "apps" => {
