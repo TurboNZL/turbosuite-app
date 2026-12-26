@@ -32,6 +32,28 @@ pub fn apply(all: &[Fix], text: &str) -> String {
     if any { out.join(" ") } else { text.into() }
 }
 
+/// Letters to change to get from one to the other.
+fn apart(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut d: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() { let mut left = i; d[0] = i + 1; for (j, y) in b.iter().enumerate() { let up = d[j + 1]; d[j + 1] = (up + 1).min(d[j] + 1).min(left + usize::from(x != *y)); left = up } }
+    d[b.len()]
+}
+/// Takes the wake word off the front, however it was understood ("hey tubo", "hayo turbo", "hey terrible"): it is known to have been said.
+pub fn unwake(text: &str, phrase: &str) -> String {
+    let (w, p) = (words(text), words(phrase));
+    let (Some(last), first) = (p.last(), p.first()) else { return text.into() };
+    let drop = (0..w.len().min(4)).find_map(|i| {
+        if apart(&w[i], last) <= 2 { return Some(i + 1) }
+        (w.get(i + 1).is_some_and(|n| apart(&format!("{}{n}", w[i]), last) <= 1)).then_some(i + 2)
+    }).or_else(|| (p.len() > 1 && w.first() == first).then_some(2));
+    let Some(mut n) = drop else { return text.into() };
+    // the same number of words off the text as it was written, to keep its capitals and marks
+    let mut rest = text;
+    while n > 0 { let s = rest.trim_start_matches(|c: char| !c.is_alphanumeric()); if s.is_empty() { return String::new() } let e = s.find(|c: char| !c.is_alphanumeric() && !matches!(c, '\'' | '’')).unwrap_or(s.len()); rest = &s[e..]; n -= 1 }
+    rest.trim_start_matches(|c: char| !c.is_alphanumeric()).into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -44,6 +66,9 @@ mod tests {
         assert_eq!(l("add milk my tasks", "add milk to my tasks").unwrap().1.contains(" to "), true);
         assert_eq!(l("same thing", "Same thing!"), None);
         assert_eq!(l("a b c d e f g h", "quite another sentence that has nothing at all in common"), None);
+    }
+    #[test] fn takes_the_wake_word_off() {
+        for (a, b) in [("Hey Turbo, what time is it?", "what time is it?"), ("hey tubo open TurboKeep", "open TurboKeep"), ("Hey terrible pause", "pause"), ("Hay tur bo play Rope", "play Rope"), ("Turbo. Add milk", "Add milk"), ("what time is it", "what time is it"), ("Hey Turbo.", ""), ("Hey, Turbo, what's playing?", "what's playing?")] { assert_eq!(unwake(a, "hey turbo"), b, "{a}") }
     }
     #[test] fn puts_right() {
         let mut all = vec![]; for (a, b) in [("russia", "rashad"), ("to tems", "to thames"), ("rashad", "russia")] { add(&mut all, Fix { heard: a.into(), meant: b.into() }) }

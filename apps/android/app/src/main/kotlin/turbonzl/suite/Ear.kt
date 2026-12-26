@@ -68,13 +68,15 @@ object Ear {
         val waiter = Recognizer(model, RATE.toFloat(), words.toString()).apply { setWords(true) }
         val free = Recognizer(model, RATE.toFloat())
         val piece = ShortArray(PIECE)
-        val last = ArrayDeque<ShortArray>() // the last half second: a sentence said in one breath with the wake word goes on in it
+        val last = ArrayDeque<ShortArray>() // the last seconds: a sentence said in one breath with the wake word goes on in them
         val whole = ArrayList<ShortArray>() // the sentence as sound, for the second reading
-        var hits = 0; var quiet = 0; var taking = false; var skip = 0
+        var hits = 0; var quiet = 0; var taking = false; var skip = 0; var woke = false
         fun take(carry: Boolean) {
             taking = true; ask = false; quiet = 0; partly = ""; doing = Doing.LISTENING; free.reset(); Mouth.hush(); Mouth.duck()
             Thread(Sharp::wake).start(); whole.clear()
-            if (carry) for (p in last) { free.acceptWaveForm(p, p.size); whole += p } else { beep(); skip = 2 }
+            woke = carry
+            // the stronger model understands the start better when it hears the wake word whole; the core takes that off again
+            if (carry) { for (p in last.takeLast(4)) free.acceptWaveForm(p, p.size); whole += last } else { beep(); skip = 2 }
         }
         fun rest() { taking = false; partly = ""; hits = 0; waiter.reset(); doing = if (wake) Doing.WAITING else Doing.OFF }
         try {
@@ -98,13 +100,13 @@ object Ear {
                         val at0 = android.os.SystemClock.elapsedRealtime()
                         val best = Sharp.read(sound) ?: text
                         if (BuildConfig.DEBUG) Log.i("TurboSuite", "heard \"$text\", read again as \"$best\" in ${android.os.SystemClock.elapsedRealtime() - at0} ms")
-                        rest(); Assistant.hear(clean(best, phrase), true)
+                        val carried = woke; rest(); Assistant.hear(best, true, text, carried)
                     }
                     else if (quiet > 60) { Mouth.release(); rest() }
                     else if (text != partly) partly = text
                     continue
                 }
-                last.addLast(piece.copyOf(n)); if (last.size > 4) last.removeFirst()
+                last.addLast(piece.copyOf(n)); if (last.size > 17) last.removeFirst()
                 if (ask) { take(false); continue }
                 if (Mouth.talking) { hits = 0; waiter.reset(); continue } // it would hear itself
                 val done = waiter.acceptWaveForm(piece, n)
@@ -142,7 +144,5 @@ object Ear {
         return n / 2
     }
 
-    /** the end of the wake word can still be in the sentence */
-    private fun clean(text: String, phrase: String): String = text.replaceFirst(Regex("^\\W*(?:${phrase.split(' ').dropLast(1).joinToString("") { Regex.escape(it) + "\\W+" }})?${Regex.escape(phrase.substringAfterLast(' '))}\\b\\W+", RegexOption.IGNORE_CASE), "")
     private fun beep() { runCatching { val t = ToneGenerator(AudioManager.STREAM_MUSIC, 60); t.startTone(ToneGenerator.TONE_PROP_BEEP, 120); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ t.release() }, 300) } }
 }

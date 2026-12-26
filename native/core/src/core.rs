@@ -40,6 +40,9 @@ pub struct Line { pub id: u64, pub you: String, /** as it was heard, before anyt
 /// A question that waits for the app around the core to report back.
 struct Open { question: String, model: usize, tried: u32, plain: bool, /** Gemini's own turn, when it asked for the command */ call: Option<Value>, app: String, private: bool, then: String }
 
+/// What a sentence asks for: an app, its command, the words that go with it and whether it is private; or something the phone does itself.
+enum Meant { App(String, String, BTreeMap<String, String>, bool), Own(String, BTreeMap<String, String>) }
+
 pub struct Core {
     dir: PathBuf,
     pub set: Settings,
@@ -196,16 +199,43 @@ impl Core {
     }
 
     fn heard(&mut self, q: &Value) -> Value {
-        let (heard, now) = (q["text"].as_str().unwrap_or("").trim().to_string(), q["now"].as_u64().unwrap_or(0));
-        let text = if q["spoken"] == true { fixes::apply(&self.set.fixes, &heard) } else { heard.clone() };
-        let said = words(&text);
-        if said.is_empty() { return json!({ "do": "nothing" }) }
+        let (mut heard, now) = (q["text"].as_str().unwrap_or("").trim().to_string(), q["now"].as_u64().unwrap_or(0));
+        let (spoken, woke) = (q["spoken"] == true, q["woke"] == true);
+        let phrase = self.pack.wake.phrase.clone();
+        if woke { heard = fixes::unwake(&heard, &phrase) }
+        let text = if spoken { fixes::apply(&self.set.fixes, &heard) } else { heard.clone() };
+        // what else it could have been: the other model's reading, and each without its first word, which can be what is left of the wake word
+        let mut readings = vec![text.clone()];
+        if spoken {
+            if let Some(t) = q["also"].as_str() { let t = if woke { fixes::unwake(t, &phrase) } else { t.into() }; readings.push(fixes::apply(&self.set.fixes, &t)) }
+            if woke { let less: Vec<String> = readings.iter().filter_map(|r| r.split_once(' ').map(|(_, rest)| rest.to_string())).collect(); readings.extend(less) }
+        }
+        if words(&text).is_empty() { return json!({ "do": "nothing" }) }
         let id = self.start(&text, q["car"] == true && self.set.car_mark);
-        if q["spoken"] == true { self.line(id).heard = heard }
+        if spoken { self.line(id).heard = heard }
         let apps = self.connected();
-        let theirs = suite::best(&apps, &said);
+        for t in readings {
+            let Some(m) = self.command(&apps, &words(&t)) else { continue };
+            if t != text { self.line(id).you = t.clone() }
+            return match m {
+                Meant::App(app, command, free, private) => self.run(id, app, command, json!(free), private, None, &t),
+                Meant::Own(c, free) => self.own(id, &c, free, q, now),
+            }
+        }
+        if !self.set.gemini_key.is_empty() {
+            self.open.insert(id, Open { question: text, model: 0, tried: 1, plain: false, call: None, app: String::new(), private: false, then: String::new() });
+            self.line(id).by = "gemini".into();
+            return self.send(id, now, 0)
+        }
+        let s = self.pack.say("unknown", &[]);
+        self.finish(id, "phone", s)
+    }
+
+    /// The surest command: an app's, or one of the phone's own. On a tie the app's.
+    fn command(&self, apps: &[(String, Here)], said: &[String]) -> Option<Meant> {
+        let theirs = suite::best(apps, said);
         let mut own: Option<(&str, BTreeMap<String, String>, i32)> = None;
-        for (c, all) in &self.pack.commands { for s in all.iter().filter_map(|s| Sentence::read(s)) { if let Some(f) = s.find(&said) {
+        for (c, all) in &self.pack.commands { for s in all.iter().filter_map(|s| Sentence::read(s)) { if let Some(f) = s.find(said) {
             // "set a timer for ..." only counts when a length of time follows; "open the pod bay doors" only when there is such an app
             let fits = match c.as_str() {
                 "timer_set" => f.free.get("length").is_some_and(|l| number::duration(&words(l), &self.pack).is_some()) || f.score >= 15,
@@ -215,17 +245,8 @@ impl Core {
             if fits && own.as_ref().is_none_or(|o| o.2 < f.score) { own = Some((c, f.free, f.score)) }
         } } }
         match (theirs, own) {
-            (Some((app, c, free, score)), own) if own.as_ref().is_none_or(|o| o.2 <= score) => {
-                let (app, command, private) = (app.to_string(), c.id.clone(), c.private);
-                self.run(id, app, command, json!(free), private, None, &text)
-            }
-            (_, Some((c, free, _))) => { let c = c.to_string(); self.own(id, &c, free, q, now) }
-            _ if !self.set.gemini_key.is_empty() => {
-                self.open.insert(id, Open { question: text, model: 0, tried: 1, plain: false, call: None, app: String::new(), private: false, then: String::new() });
-                self.line(id).by = "gemini".into();
-                self.send(id, now, 0)
-            }
-            _ => { let s = self.pack.say("unknown", &[]); self.finish(id, "phone", s) }
+            (Some((app, c, free, score)), own) if own.as_ref().is_none_or(|o| o.2 <= score) => Some(Meant::App(app.into(), c.id.clone(), free, c.private)),
+            (_, own) => own.map(|(c, free, _)| Meant::Own(c.into(), free)),
         }
     }
 

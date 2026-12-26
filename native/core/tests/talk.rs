@@ -43,6 +43,19 @@ impl Phone {
     assert_eq!(p.ask("ran", json!({ "id": a["id"], "ok": true }))["say"], "Torch on");
     assert_eq!(p.say("never mind")["do"], "stop");
 }
+#[test] fn two_readings_of_one_sentence() {
+    let mut p = Phone::new("readings"); p.all(); p.set("gemini_key", json!("k"));
+    let hear = |p: &mut Phone, a: &str, b: &str| p.ask("heard", json!({ "text": a, "also": b, "spoken": true, "woke": true, "now": 1000, "time": "3:05" }));
+    assert_eq!(hear(&mut p, "Hey Turbo, what time is it?", "oh what time is it")["say"], "It's 3:05");
+    assert_eq!(hear(&mut p, "So what time is it", "oh what time is it")["say"], "It's 3:05");
+    // the better reading matches nothing, the other one does
+    assert_eq!(hear(&mut p, "Hey Turbo, plays some musics", "bow play music")["command"], "play");
+    // both match: the better one counts
+    assert_eq!(hear(&mut p, "Hey Turbo, play Isaiah Rashad.", "play isaiah russia")["captures"]["query"], "isaiah rashad");
+    let a = hear(&mut p, "Hey Turbo, why is the sky blue?", "why is this guy blue");
+    assert_eq!((&a["do"], &a["body"]["contents"][0]["parts"][0]["text"]), (&json!("gemini"), &json!("why is the sky blue?")));
+    assert_eq!(hear(&mut p, "Hey Turbo.", "")["do"], "nothing");
+}
 #[test] fn learns_from_a_correction() {
     let mut p = Phone::new("fixes"); p.all();
     let hear = |p: &mut Phone, t: &str| p.ask("heard", json!({ "text": t, "spoken": true, "now": 1000 }));

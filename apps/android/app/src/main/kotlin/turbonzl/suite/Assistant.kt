@@ -20,11 +20,12 @@ object Assistant {
     private val one = Mutex()
     private fun now() = System.currentTimeMillis() / 1000
 
-    fun hear(text: String, spoken: Boolean) = Suite.work.launch { one.withLock {
+    /** `also`: what the other speech model made of it. `woke`: the wake word is still in front. */
+    fun hear(text: String, spoken: Boolean, also: String? = null, woke: Boolean = false) = Suite.work.launch { one.withLock {
         val locale = Locale.forLanguageTag(Store.state.optString("locale", "en-US"))
         val at = Date()
         Phone.lookIfOld(); Phone.shareIfOld()
-        var a = Core.get("heard", "text" to text, "spoken" to spoken, "car" to Suite.inCar, "now" to now(), "time" to DateFormat.getTimeFormat(Suite.app).format(at),
+        var a = Core.get("heard", "text" to text, "spoken" to spoken, "also" to also, "woke" to woke, "car" to Suite.inCar, "now" to now(), "time" to DateFormat.getTimeFormat(Suite.app).format(at),
             "date" to DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), at).toString())
         // each step ends in something to say; the count is only there so that a mistake cannot go round for ever
         for (step in 0 until 12) {
