@@ -1,0 +1,176 @@
+//! What is on each page, as a list of parts. A painter draws every kind of part once (`KINDS`) and knows nothing else about a page.
+use crate::core::Core;
+use crate::suite::{self, KNOWN};
+use serde_json::{Value, json};
+
+/// A painter that misses one of these fails the build (tests/painter.rs).
+pub const KINDS: &[&str] = &["toggle", "text", "secret", "pick", "level", "button", "note", "link", "look", "say"];
+
+fn toggle(id: &str, label: &str, on: bool, note: &str) -> Value { json!({ "kind": "toggle", "id": id, "label": label, "on": on, "note": note }) }
+fn note(t: impl Into<String>) -> Value { json!({ "kind": "note", "label": t.into() }) }
+fn bad(t: impl Into<String>) -> Value { json!({ "kind": "note", "label": t.into(), "bad": true }) }
+/// `does`: what the app around the core has to do
+fn button(label: impl Into<String>, does: impl Into<String>, strong: bool) -> Value { json!({ "kind": "button", "label": label.into(), "id": does.into(), "strong": strong }) }
+fn link(to: impl Into<String>, icon: &str, label: &str, about: impl Into<String>) -> Value { json!({ "kind": "link", "id": to.into(), "icon": icon, "label": label, "note": about.into() }) }
+fn section(title: &str, rows: Vec<Value>) -> Value { json!({ "title": title, "rows": rows }) }
+fn page(title: &str, sections: Vec<Value>) -> Value { json!({ "title": title, "sections": sections }) }
+
+fn fact(c: &Core, k: &str) -> bool { c.facts[k] == true }
+
+/// Where a download stands: `facts.busy` is `{id, percent}`, `facts.trouble` is `{id, text}`.
+fn progress(c: &Core, id: &str) -> Option<Value> {
+    let (b, t) = (&c.facts["busy"], &c.facts["trouble"]);
+    if b["id"] == id { return Some(note(match b["percent"].as_u64() { Some(p) => format!("Downloading… {p} %"), None => "One moment…".into() })) }
+    (t["id"] == id).then(|| bad(t["text"].as_str().unwrap_or("That did not work")))
+}
+
+fn language(c: &Core) -> Vec<Value> {
+    let options: Vec<Value> = c.index.as_array().into_iter().flatten().map(|l| {
+        let code = l["code"].as_str().unwrap_or("");
+        json!({ "id": code, "label": if c.has_pack(code) { l["name"].as_str().unwrap_or("").to_string() } else { format!("{} · {} MB", l["name"].as_str().unwrap_or(""), l["mb"]) } })
+    }).collect();
+    let mut rows = vec![json!({ "kind": "pick", "id": "do:language", "label": "Language", "value": c.set.language, "options": options })];
+    if let Some(p) = progress(c, "language") { rows.push(p) }
+    if !fact(c, "speech_ready") {
+        rows.push(note(format!("TurboSuite listens on the phone itself. That needs a download of about {} MB, once.", if c.set.large { c.pack.large.as_ref() } else { None }.unwrap_or(&c.pack.speech).mb)));
+        match progress(c, "speech") { Some(p) => { if c.facts["busy"]["id"] != "speech" { rows.push(button("Try again", "speech", true)) } rows.push(p) } None => rows.push(button("Download", "speech", true)) }
+    }
+    if c.set.language != "en" { rows.push(note("The apps' own commands are in English for now. In this language Gemini passes them on.")) }
+    rows
+}
+
+fn permissions(c: &Core, all: bool) -> Vec<Value> {
+    let mut r = vec![];
+    if !fact(c, "mic") { r.push(note("The microphone is used on this phone only. What you say is never sent anywhere as sound.")); r.push(button("Allow the microphone", "allow:mic", true)) }
+    if !fact(c, "notify") { r.push(button("Allow notifications", "allow:notify", false)) }
+    if !fact(c, "overlay") { r.push(note("To open apps and navigation while another app, or the car, is on the screen, Android asks for \"Display over other apps\".")); r.push(button("Allow opening apps", "allow:overlay", false)) }
+    if all && !fact(c, "battery") { r.push(note("Android may stop listening to save battery.")); r.push(button("Let it run in the background", "allow:battery", false)) }
+    if r.is_empty() { r.push(note("Everything it needs is allowed.")) }
+    r
+}
+
+fn gemini(c: &Core) -> Vec<Value> {
+    vec![json!({ "kind": "secret", "id": "gemini_key", "label": "Gemini key", "value": c.set.gemini_key }),
+        note("For questions no app can answer. The words you said go to Google then. A key is free at aistudio.google.com/apikey. Without one, everything else still works.")]
+}
+fn home(c: &Core) -> Vec<Value> {
+    let mut r = vec![json!({ "kind": "text", "id": "do:home", "label": "Home address", "value": c.set.home.as_ref().map_or("", |h| &h.text) })];
+    if let Some(h) = &c.set.home { r.push(note(format!("Found: {}", h.label))) }
+    if let Some(p) = progress(c, "home") { r.push(p) }
+    r
+}
+
+fn app_row(c: &Core, id: &str) -> Value {
+    let here = c.here.iter().find(|(i, _)| i == id).map(|(_, h)| h);
+    let about = suite::known(id).map_or("", |k| k.about);
+    let state = match here {
+        None => "Not installed".to_string(),
+        Some(h) if update(c, id).is_some() => format!("{} · update ready", h.version),
+        Some(_) if c.allowed(id).connected => "Connected".into(),
+        Some(h) if h.commands.is_empty() => format!("Installed · {}", h.version),
+        Some(_) => "Can be connected".into(),
+    };
+    let mut l = link(format!("app:{id}"), id, &c.name(id), if about.is_empty() { state.clone() } else { format!("{about} · {state}") });
+    l["package"] = json!(here.map(|h| &h.package));
+    l
+}
+fn update<'a>(c: &'a Core, id: &str) -> Option<&'a suite::Release> {
+    let here = if id == suite::SELF { c.facts["version"].as_str()? } else { &c.here.iter().find(|(i, _)| i == id)?.1.version };
+    c.releases.get(id).filter(|r| suite::newer(&r.version, here))
+}
+
+fn app(c: &Core, id: &str) -> Value {
+    let here = c.here.iter().find(|(i, _)| i == id).map(|(_, h)| h);
+    let (name, a) = (c.name(id), c.allowed(id));
+    let mut s = vec![];
+    let mut top = vec![];
+    if let Some(k) = suite::known(id) { top.push(note(k.about)) }
+    match here {
+        Some(h) => {
+            top.push(note(format!("Version {}", h.version)));
+            match update(c, id) { Some(r) => top.push(button(format!("Update to {}", r.version), format!("install:{id}"), true)), None => if c.releases.contains_key(id) { top.push(note("This is the newest version.")) } }
+            top.push(button("Open", format!("open:{}", h.package), false));
+        }
+        None => { top.push(button(format!("Install {name}"), format!("install:{id}"), true)); top.push(note("It comes from the TurboSuite's own releases on GitHub. Android asks you before it installs anything.")) }
+    }
+    if let Some(p) = progress(c, &format!("install:{id}")) { top.push(p) }
+    s.push(section(&name, top));
+    if let Some(h) = here {
+        if h.commands.is_empty() { s.push(section("Voice", vec![note(format!("{name} has no voice commands yet."))])) } else {
+            let mut r = vec![toggle(&format!("connect:{id}"), "Connect", a.connected, &format!("Lets you use {name} by voice, here and in the car. Off: TurboSuite leaves it alone."))];
+            if a.connected { r.push(toggle(&format!("share:{id}"), &format!("Let Gemini read what is in {name}"), a.share, "Sent to Google with each question Gemini answers. Off: Gemini can use the app but not look into it.")) }
+            s.push(section("Voice", r));
+            s.push(section("You can say", h.commands.iter().map(|k| { let mut v = json!({ "kind": "say", "label": spoken(&k.texts[0]) }); if k.private { v["note"] = json!("Stays on this phone. Gemini cannot ask for it.") } v }).collect()));
+        }
+    }
+    page(&name, s)
+}
+/// A sentence as somebody would say it: the first choice of each group, the free words as "…".
+fn spoken(s: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0; let mut skip = false; let mut free = false;
+    for c in s.chars() { match c {
+        '(' => depth += 1, '|' if depth > 0 => skip = true, ')' => { depth -= 1; if depth == 0 { skip = false } }
+        '.' => { if !free && !skip { out.push('…') } free = !free }
+        '?' => {}, _ if skip || free => {}, _ => out.push(c),
+    } }
+    let t = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut c = t.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+}
+
+pub fn screen(c: &Core, id: &str) -> Value {
+    let s = &c.set;
+    if let Some(id) = id.strip_prefix("app:") { return app(c, id) }
+    match id {
+        "welcome" => {
+            let found: Vec<&(String, suite::Here)> = c.here.iter().filter(|(_, h)| !h.commands.is_empty()).collect();
+            let mut apps = vec![note("TurboSuite only touches an app after you connect it. You can change this at any time.")];
+            apps.extend(found.iter().map(|(id, h)| toggle(&format!("connect:{id}"), &h.name, c.allowed(id).connected, "")));
+            if found.is_empty() { apps.push(note("None of your apps can be connected yet. You can install them on the Apps page.")) }
+            page("Welcome to TurboSuite", vec![
+                section("Language", language(c)), section("Permissions", permissions(c, false)), section("Your apps", apps),
+                section("Gemini", gemini(c)), section("Home", home(c)), section("", vec![button("Start", "welcomed", true)])])
+        }
+        "apps" => {
+            let mut ids: Vec<&str> = KNOWN.iter().map(|k| k.id).collect();
+            ids.extend(c.here.iter().map(|(i, _)| i.as_str()).filter(|i| suite::known(i).is_none()));
+            let (on, off): (Vec<&str>, Vec<&str>) = ids.into_iter().partition(|i| c.here.iter().any(|(h, _)| h == i));
+            let mut all = vec![];
+            if !on.is_empty() { all.push(section("On this phone", on.iter().map(|i| app_row(c, i)).collect())) }
+            if !off.is_empty() { all.push(section("More from the suite", off.iter().map(|i| app_row(c, i)).collect())) }
+            let mut u = vec![button("Check for updates", "check", false)];
+            if let Some(p) = progress(c, "check") { u.insert(0, p) }
+            all.push(section("", u));
+            page("Apps", all)
+        }
+        "settings" => page("Settings", vec![section("", vec![
+            link("voice", "mic", "Listening", "Wake word, language, microphone"), link("gemini", "sparkles", "Gemini", if s.gemini_key.is_empty() { "Off" } else { "Its key and what it may do" }),
+            link("places", "house", "Places", "Your home address"), link("car", "car", "In the car", "Android Auto"), link("look", "palette", "Look", "Style and colours"),
+            link("permissions", "shield", "Permissions", if fact(c, "mic") && fact(c, "overlay") { "All set" } else { "Something is missing" }), link("about", "info", "About", update(c, suite::SELF).map_or("Version, updates, licences".into(), |r| format!("Update to {}", r.version)))])]),
+        "voice" => {
+            let mut l = language(c);
+            if c.pack.large.is_some() { l.push(toggle("large", "Better recognition", s.large, "A larger download that makes fewer mistakes and uses more memory.")) }
+            page("Listening", vec![
+                section("Wake word", vec![toggle("wake", &format!("Listen for \"{}\"", spoken(&c.pack.wake.phrase)), s.wake, "Everything is heard on the phone itself. A notification shows while it listens."), note("Android only lets this start while TurboSuite is on the screen: open the app once after restarting the phone.")]),
+                section("Language", l),
+                section("Microphone", vec![json!({ "kind": "level", "id": "gain", "label": "Boost", "value": s.gain, "from": 1.0, "to": 8.0, "steps": 14, "text": format!("{}×", (s.gain * 10.0).round() / 10.0) }), toggle("duck", "Turn music down while it listens and talks", s.duck, "")])])
+        }
+        "gemini" => page("Gemini", vec![section("Key", gemini(c)), section("Your apps", vec![toggle("gemini_apps", "Let Gemini use connected apps", s.gemini_apps, "It can add a task or play a song when you ask in your own words. It can never have your notes or tasks read out."), note("Whether it may look into an app is set for each app, on the app's own page.")]), section("Conversation", vec![note("Gemini remembers the last few questions for ten minutes."), button("Forget them now", "clear", false)])]),
+        "places" => page("Places", vec![section("Home", home(c))]),
+        "car" => page("In the car", vec![section("TurboDroid Auto", vec![note("TurboSuite shows up in Android Auto as a media app, with a talk button. With TurboMusic connected it shows what is playing too."), toggle("car_mark", "Mark what was asked in the car", s.car_mark, "Those questions are shown in blue."), note("Not in the list of apps? In Android Auto's settings, tap the version ten times, then turn on Unknown sources in the developer settings.")])]),
+        "look" => page("Look", vec![section("Style and colours", vec![json!({ "kind": "look", "id": "look", "style": s.style, "palette": s.palette, "follow": s.follow })])]),
+        "permissions" => page("Permissions", vec![section("", permissions(c, true))]),
+        "about" => {
+            let mut r = vec![note(format!("Version {}", c.facts["version"].as_str().unwrap_or("?")))];
+            if let Some(u) = update(c, suite::SELF) { r.push(button(format!("Update to {}", u.version), "install:suite", true)) }
+            r.push(button("Check for updates", "check", false));
+            for id in ["check", "install:suite"] { if let Some(p) = progress(c, id) { r.push(p) } }
+            page("About", vec![section("TurboSuite", r), section("Made with", vec![note("Vosk speech recognition (Apache 2.0). Backdrop (Apache 2.0). Liquid glass menus (MIT). Lucide icons (ISC). Geist and Albert Sans (OFL)."), note("TurboSuite is licensed under the PolyForm Noncommercial License 1.0.0.")])])
+        }
+        _ => page("", vec![]),
+    }
+}
+
+#[cfg(test)]
+mod tests { #[test] fn spoken() { assert_eq!(super::spoken("add .item. to (my|the)? (to do|todo)"), "Add … to my to do"); assert_eq!(super::spoken("play the? music"), "Play the music") } }

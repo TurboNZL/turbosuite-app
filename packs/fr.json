@@ -1,0 +1,166 @@
+{
+ "code": "fr",
+ "name": "Français",
+ "english": "French",
+ "locale": "fr-FR",
+ "speech": {
+  "url": "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip",
+  "mb": 41
+ },
+ "wake": {
+  "phrase": "hey turbo",
+  "decoys": [
+   "hey",
+   "et",
+   "tu",
+   "turbine",
+   "turc",
+   "tour",
+   "tout",
+   "trop",
+   "tribu",
+   "tuba",
+   "le",
+   "la",
+   "les",
+   "de",
+   "un",
+   "une",
+   "je",
+   "il",
+   "est",
+   "oui",
+   "non",
+   "deux",
+   "beau",
+   "bureau",
+   "autour",
+   "bonjour",
+   "rue"
+  ]
+ },
+ "numbers": {
+  "zéro": 0,
+  "un": 1,
+  "deux": 2,
+  "trois": 3,
+  "quatre": 4,
+  "cinq": 5,
+  "six": 6,
+  "sept": 7,
+  "huit": 8,
+  "neuf": 9,
+  "dix": 10,
+  "onze": 11,
+  "douze": 12,
+  "treize": 13,
+  "quatorze": 14,
+  "quinze": 15,
+  "seize": 16,
+  "vingt": 20,
+  "trente": 30,
+  "quarante": 40,
+  "cinquante": 50,
+  "soixante": 60,
+  "une": 1,
+  "cent": 100,
+  "mille": 1000
+ },
+ "ones": [
+  "un",
+  "une"
+ ],
+ "join": [
+  "et"
+ ],
+ "half": [
+  "demi",
+  "demie"
+ ],
+ "units": {
+  "seconde": 1,
+  "secondes": 1,
+  "minute": 60,
+  "minutes": 60,
+  "heure": 3600,
+  "heures": 3600
+ },
+ "commands": {
+  "time": [
+   "quelle heure est il",
+   "il est quelle heure",
+   "donne moi l'heure"
+  ],
+  "date": [
+   "quel jour sommes nous",
+   "on est quel jour",
+   "quelle est la date (d'aujourd'hui)?",
+   "quelle date sommes nous"
+  ],
+  "timer_set": [
+   "(mets|lance|règle|démarre) (un|le)? minuteur (de|sur|pour)? .length.",
+   "minuteur (de)? .length."
+  ],
+  "timer_cancel": [
+   "(annule|arrête|supprime) (le|mon|les)? (minuteur|minuteurs)"
+  ],
+  "timer_left": [
+   "combien de temps (reste t il|il reste|reste)",
+   "il reste combien de temps"
+  ],
+  "open": [
+   "(ouvre|lance) l'application .app.",
+   "(ouvre|lance) .app."
+  ],
+  "home": [
+   "(ramène moi|emmène moi|va|on rentre) (à la)? maison",
+   "itinéraire (vers|pour) (la)? maison",
+   "ramène moi chez moi"
+  ],
+  "navigate": [
+   "(emmène moi|conduis moi|navigue|va) (à|au|vers|jusqu à) .place.",
+   "itinéraire (vers|pour|jusqu à) .place.",
+   "comment aller (à|au) .place."
+  ],
+  "torch_on": [
+   "allume la (lampe|lampe torche|torche)"
+  ],
+  "torch_off": [
+   "éteins la (lampe|lampe torche|torche)"
+  ],
+  "stop": [
+   "laisse tomber",
+   "oublie",
+   "annule",
+   "tais toi"
+  ]
+ },
+ "say": {
+  "time": "Il est {time}",
+  "date": "Nous sommes le {date}",
+  "timer_set": "Minuteur de {length}",
+  "timer_cancelled": "Minuteur annulé",
+  "timer_none": "Aucun minuteur en cours",
+  "timer_left": "Il reste {length}",
+  "timer_done": "Le minuteur est terminé",
+  "timer_unclear": "Pour combien de temps ?",
+  "opening": "J'ouvre {app}",
+  "not_installed": "Je ne trouve pas d'application appelée {app}",
+  "navigating": "En route vers {place}",
+  "no_home": "Ajoutez d'abord votre adresse dans les réglages",
+  "no_place": "Je n'ai pas trouvé {place}",
+  "torch_on": "Lampe allumée",
+  "torch_off": "Lampe éteinte",
+  "unknown": "Je ne connais pas ça",
+  "no_answer": "{app} n'a pas répondu",
+  "done": "C'est fait",
+  "failed": "Ça n'a pas marché",
+  "hour": "heure",
+  "hours": "heures",
+  "minute": "minute",
+  "minutes": "minutes",
+  "second": "seconde",
+  "seconds": "secondes",
+  "and": "et"
+ }
+}

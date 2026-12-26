@@ -1,0 +1,32 @@
+[
+ {
+  "code": "en",
+  "name": "English",
+  "english": "English",
+  "mb": 40
+ },
+ {
+  "code": "de",
+  "name": "Deutsch",
+  "english": "German",
+  "mb": 45
+ },
+ {
+  "code": "es",
+  "name": "Español",
+  "english": "Spanish",
+  "mb": 39
+ },
+ {
+  "code": "fr",
+  "name": "Français",
+  "english": "French",
+  "mb": 41
+ },
+ {
+  "code": "it",
+  "name": "Italiano",
+  "english": "Italian",
+  "mb": 48
+ }
+]

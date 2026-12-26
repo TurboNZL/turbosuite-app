@@ -1,0 +1,183 @@
+{
+ "code": "es",
+ "name": "Español",
+ "english": "Spanish",
+ "locale": "es-ES",
+ "speech": {
+  "url": "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip",
+  "mb": 39
+ },
+ "wake": {
+  "phrase": "hey turbo",
+  "decoys": [
+   "hey",
+   "ey",
+   "turco",
+   "turno",
+   "tubo",
+   "tuvo",
+   "turbio",
+   "turba",
+   "turbina",
+   "tu",
+   "yo",
+   "el",
+   "la",
+   "los",
+   "que",
+   "de",
+   "en",
+   "y",
+   "no",
+   "sí",
+   "es",
+   "hay",
+   "hoy",
+   "tú",
+   "otro",
+   "todo",
+   "bueno",
+   "toro",
+   "tarde"
+  ]
+ },
+ "numbers": {
+  "cero": 0,
+  "uno": 1,
+  "dos": 2,
+  "tres": 3,
+  "cuatro": 4,
+  "cinco": 5,
+  "seis": 6,
+  "siete": 7,
+  "ocho": 8,
+  "nueve": 9,
+  "diez": 10,
+  "once": 11,
+  "doce": 12,
+  "trece": 13,
+  "catorce": 14,
+  "quince": 15,
+  "dieciséis": 16,
+  "diecisiete": 17,
+  "dieciocho": 18,
+  "diecinueve": 19,
+  "veinte": 20,
+  "veintiuno": 21,
+  "veintidós": 22,
+  "veintitrés": 23,
+  "veinticuatro": 24,
+  "veinticinco": 25,
+  "veintiséis": 26,
+  "veintisiete": 27,
+  "veintiocho": 28,
+  "veintinueve": 29,
+  "treinta": 30,
+  "cuarenta": 40,
+  "cincuenta": 50,
+  "sesenta": 60,
+  "setenta": 70,
+  "ochenta": 80,
+  "noventa": 90,
+  "un": 1,
+  "una": 1,
+  "veintiún": 21,
+  "cien": 100,
+  "ciento": 100,
+  "mil": 1000
+ },
+ "ones": [
+  "un",
+  "una"
+ ],
+ "join": [
+  "y"
+ ],
+ "half": [
+  "media",
+  "medio"
+ ],
+ "units": {
+  "segundo": 1,
+  "segundos": 1,
+  "minuto": 60,
+  "minutos": 60,
+  "hora": 3600,
+  "horas": 3600
+ },
+ "commands": {
+  "time": [
+   "qué hora es",
+   "dime la hora"
+  ],
+  "date": [
+   "qué día es (hoy)?",
+   "qué fecha es (hoy)?",
+   "a qué estamos (hoy)?"
+  ],
+  "timer_set": [
+   "(pon|inicia|crea|ponme) (un|el)? temporizador (de|para|a)? .length.",
+   "temporizador (de)? .length."
+  ],
+  "timer_cancel": [
+   "(cancela|para|detén|borra|quita) (el|los|mi)? (temporizador|temporizadores)"
+  ],
+  "timer_left": [
+   "cuánto (tiempo)? (queda|falta)",
+   "cuánto (tiempo)? le queda al temporizador"
+  ],
+  "open": [
+   "(abre|inicia) (la)? aplicación (de)? .app.",
+   "(abre|inicia) .app."
+  ],
+  "home": [
+   "(llévame|navega|vamos|ir) a (mi)? casa",
+   "ruta a (mi)? casa"
+  ],
+  "navigate": [
+   "(llévame|navega|vamos|ir) (a|al|hasta) .place.",
+   "(ruta|cómo llego|cómo llegar) (a|al|hasta) .place."
+  ],
+  "torch_on": [
+   "(enciende|prende|pon) la linterna"
+  ],
+  "torch_off": [
+   "(apaga|quita) la linterna"
+  ],
+  "stop": [
+   "olvídalo",
+   "déjalo",
+   "no importa",
+   "cancela",
+   "cállate"
+  ]
+ },
+ "say": {
+  "time": "Son las {time}",
+  "date": "Hoy es {date}",
+  "timer_set": "Temporizador de {length}",
+  "timer_cancelled": "Temporizador cancelado",
+  "timer_none": "No hay ningún temporizador",
+  "timer_left": "Quedan {length}",
+  "timer_done": "El temporizador ha terminado",
+  "timer_unclear": "¿De cuánto tiempo?",
+  "opening": "Abriendo {app}",
+  "not_installed": "No encuentro una aplicación llamada {app}",
+  "navigating": "Vamos a {place}",
+  "no_home": "Primero añade la dirección de tu casa en los ajustes",
+  "no_place": "No he encontrado {place}",
+  "torch_on": "Linterna encendida",
+  "torch_off": "Linterna apagada",
+  "unknown": "Eso no lo sé",
+  "no_answer": "{app} no ha respondido",
+  "done": "Hecho",
+  "failed": "No ha funcionado",
+  "hour": "hora",
+  "hours": "horas",
+  "minute": "minuto",
+  "minutes": "minutos",
+  "second": "segundo",
+  "seconds": "segundos",
+  "and": "y"
+ }
+}

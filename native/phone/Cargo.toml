@@ -1,0 +1,15 @@
+[package]
+name = "turbosuite-phone"
+version = "0.1.0"
+edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
+description = "What the Android app calls: the core, behind one JNI function."
+
+[lib]
+name = "turbosuite"
+crate-type = ["cdylib"]
+
+[dependencies]
+turbosuite-core = { path = "../core" }
+serde_json = "1"
+jni = { version = "0.21", default-features = false }

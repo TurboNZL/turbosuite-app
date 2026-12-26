@@ -1,0 +1,112 @@
+# A push to main tests, builds, uses the app on an emulator and then releases it. There are no pull requests (the owner's choice). Versions are
+# year.month.counter; the counter restarts each month. The APK is signed with the TurboSuite key (TurboNZL/turboengine signing/README.md; this
+# repository holds only the passphrase, as the secret TURBOSUITE_SIGNING_PASS). Without it everything is tested but nothing is released: an APK with
+# another key could not update the app.
+name: Build
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+concurrency:
+  group: build-release
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  core:
+    name: Core
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: pick
+        run: |
+          prefix="$(date -u +%Y.%-m)."
+          last=$(git tag -l "v${prefix}*" | sed "s/^v${prefix}//" | sort -n | tail -1)
+          echo "version=${prefix}$(( ${last:-0} + 1 ))" | tee -a "$GITHUB_OUTPUT"
+      - run: cd native && cargo test --locked
+      - name: The languages are up to date
+        run: node scripts/make-packs.mjs && git diff --exit-code --stat -- packs
+  android:
+    name: Android
+    needs: core
+    runs-on: ubuntu-24.04
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.9.4' }
+      - id: key
+        name: Signing key
+        env:
+          SUITE_PASS: ${{ secrets.TURBOSUITE_SIGNING_PASS }}
+        run: |
+          if [ -z "$SUITE_PASS" ]; then echo "::warning::No TURBOSUITE_SIGNING_PASS in this repository: tested, but not released"; exit 0; fi
+          curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/TurboNZL/turboengine/main/signing/turbosuite-android.jks.enc -o "$RUNNER_TEMP/suite.enc"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$RUNNER_TEMP/suite.enc" -out "$RUNNER_TEMP/release.jks" -pass env:SUITE_PASS
+          { echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"; echo "ANDROID_KEYSTORE_PASSWORD=$SUITE_PASS"; echo "ANDROID_KEY_ALIAS=turbosuite"; echo "ANDROID_KEY_PASSWORD=$SUITE_PASS"; } >> "$GITHUB_ENV"
+          echo "signed=yes" >> "$GITHUB_OUTPUT"
+      - run: scripts/build-native.sh arm64-v8a x86_64
+      - name: The kit's tests, the app, and one for the emulator
+        env: { VERSION: '${{ needs.core.outputs.version }}' }
+        run: |
+          mkdir -p out
+          gradle -p apps/android :kit:testDebugUnitTest :app:assembleRelease -PappVersion="$VERSION" -Pabis=arm64-v8a
+          cp apps/android/app/build/outputs/apk/release/app-release.apk "out/turbosuite-app-$VERSION-android.apk"
+          gradle -p apps/android :app:assembleDebug -PappVersion="$VERSION" -Pabis=x86_64
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk out/emulator.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs "out/turbosuite-app-$VERSION-android.apk" | grep SHA-256
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: out, retention-days: 3 }
+  emulator:
+    name: Use it
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: out }
+      - name: Start an Android 14 emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sdk=$ANDROID_HOME
+          export ANDROID_AVD_HOME=$HOME/avd && mkdir -p $ANDROID_AVD_HOME
+          yes | $sdk/cmdline-tools/latest/bin/sdkmanager "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" >/dev/null
+          echo no | $sdk/cmdline-tools/latest/bin/avdmanager create avd -n test -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+          $sdk/emulator/emulator -avd test -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect >/tmp/emulator.log 2>&1 &
+          echo "$sdk/platform-tools" >> $GITHUB_PATH
+          timeout 900 $sdk/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 /tmp/emulator.log; exit 1; }
+      - name: Use the app
+        timeout-minutes: 20
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download -R TurboNZL/turbokeep -p 'turbokeep-*-android.apk' -O out/keep.apk
+          adb logcat -c
+          python3 apps/android/ci/drive.py || { adb logcat -d | grep -E 'AndroidRuntime|FATAL|TurboSuite' | tail -80; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, retention-days: 7 }
+  release:
+    name: Release
+    needs: [core, android, emulator]
+    if: needs.android.outputs.signed == 'yes'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - run: |
+          TAG='v${{ needs.core.outputs.version }}'
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes ./turbosuite-app-*-android.apk

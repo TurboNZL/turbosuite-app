@@ -1,0 +1,25 @@
+# TurboSuite: project handoff
+
+The hub of the suite on Android: manages the other apps, voice ("Hey Turbo"), and the car (TurboDroid Auto). `README.md` says what it does; this file says why it is as it is.
+
+## Rules
+- **No code from Dicio or its fork `TurboNZL/turbodroid-auto`** (GPL-3.0). This app was written new, on 2026-12-26, so that it can be PolyForm. Do not open that repository to copy from it. The only parts taken over were written for the owner: the hook client, the TurboMusic link, the address variants.
+- **Never change the app id (`turbonzl.turbodroidauto.android`) or the key.** The id is the old app's on purpose: this one installs over it, and the other apps check for that id and key before they obey.
+- **The core decides, Android draws** (the engine's "build it once"). A label, a rule or a list of settings belongs in `native/core`. `tests/painter.rs` fails when the painter misses a part.
+- **Nothing is connected until the user connects it**, and Gemini sees an app's data only when the user shares that app. `tests/talk.rs` holds these promises: do not loosen them.
+- `apps/android/kit` is the engine's `compose-kit`: change it in the engine.
+- Push straight to `main`; it releases. Run `node scripts/make-packs.mjs` after changing a language.
+
+## Decisions
+| Topic | Decision |
+|---|---|
+| Wake word | "Hey Turbo", spotted by Vosk with a small vocabulary of sound-alikes. No trained model, so no licence trouble (openWakeWord's are non-commercial). Measured with `scripts/wake-test` |
+| Old settings | The Gemini key, home address, boost and speech model of TurboDroid Auto are taken over once (`Suite.moveIn`). Its files with settings stay untouched |
+| Languages | English is built in; others are `packs/<code>.json` from `main` plus a Vosk model. The apps' own commands are English for now; Gemini bridges that |
+| Car | A plain media app. No Car App Library: the owner does not want custom car screens |
+
+## Gotchas
+- Android only lets a microphone service start while the app is on the screen, so after a restart the app has to be opened once.
+- Starting an app or navigation from the background needs "Display over other apps"; without it Android drops the start without an error, so `Assistant.start` checks first.
+- TurboMusic must not hide its player from Android Auto: refusing the browse root left an empty player in the car.
+- The hook answer has to come within seconds: anything slow in an app answers first and works on.

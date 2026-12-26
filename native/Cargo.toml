@@ -1,0 +1,10 @@
+[workspace]
+members = ["core", "phone"]
+resolver = "2"
+
+# an error in the core must not take the app down with it, so this one unwinds
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

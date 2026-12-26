@@ -1,0 +1,311 @@
+//! Puts the pieces together. It keeps what the user chose (one file), what the phone reported, and the conversation, and answers questions about them.
+use crate::gemini::{self, Answer, Talk, Tool};
+use crate::number;
+use crate::pack::Pack;
+use crate::screens;
+use crate::sentence::{Sentence, words};
+use crate::suite::{self, Allowed, Here, Release};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Home { pub text: String, pub label: String, pub lat: f64, pub lon: f64 }
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct Settings {
+    pub welcomed: bool,
+    pub style: String, pub palette: String, pub follow: bool,
+    pub language: String, pub large: bool,
+    pub wake: bool, pub duck: bool, pub gain: f64,
+    pub gemini_key: String, pub gemini_apps: bool,
+    pub home: Option<Home>,
+    pub car_mark: bool,
+    pub apps: BTreeMap<String, Allowed>,
+    /// when each one ends, in seconds since 1970
+    pub timers: Vec<u64>,
+}
+impl Default for Settings {
+    fn default() -> Self { Settings { welcomed: false, style: "liquid".into(), palette: "red".into(), follow: true, language: "en".into(), large: false, wake: true, duck: true, gain: 1.0, gemini_key: String::new(), gemini_apps: true, home: None, car_mark: true, apps: BTreeMap::new(), timers: vec![] } }
+}
+
+/// One thing said and what came of it.
+#[derive(Serialize, Clone, Debug)]
+pub struct Line { pub id: u64, pub you: String, pub answer: String, /** "phone", "gemini" or an app's id */ pub by: String, pub name: String, pub car: bool, pub busy: bool }
+
+/// A question that waits for the app around the core to report back.
+struct Open { question: String, model: usize, tried: u32, plain: bool, /** Gemini's own turn, when it asked for the command */ call: Option<Value>, app: String, private: bool, then: String }
+
+pub struct Core {
+    dir: PathBuf,
+    pub set: Settings,
+    pub pack: Pack,
+    /// the suite's apps on this phone, in the order of the catalogue
+    pub here: Vec<(String, Here)>,
+    pub releases: BTreeMap<String, Release>,
+    /// what the phone last said about itself: permissions, speech models, downloads
+    pub facts: Value,
+    pub index: Value,
+    names: Vec<(String, String)>,
+    shared: HashMap<String, String>,
+    lines: Vec<Line>,
+    open: HashMap<u64, Open>,
+    talk: Talk,
+    next: u64,
+}
+
+impl Core {
+    pub fn open(dir: &Path) -> Core {
+        let set: Settings = std::fs::read_to_string(dir.join("settings.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let mut c = Core { dir: dir.into(), set, pack: Pack::english(), here: vec![], releases: BTreeMap::new(), facts: json!({}), index: serde_json::from_str(include_str!("../../../packs/index.json")).unwrap(), names: vec![], shared: HashMap::new(), lines: vec![], open: HashMap::new(), talk: Talk::default(), next: 1 };
+        c.load_pack();
+        c
+    }
+    fn load_pack(&mut self) {
+        self.pack = if self.set.language == "en" { Pack::english() } else {
+            match std::fs::read_to_string(self.pack_file(&self.set.language)).map_err(|e| e.to_string()).and_then(|s| Pack::read(&s)) { Ok(p) => p, Err(_) => { self.set.language = "en".into(); Pack::english() } }
+        }
+    }
+    fn pack_file(&self, code: &str) -> PathBuf { self.dir.join(format!("pack-{}.json", code.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>())) }
+    pub fn has_pack(&self, code: &str) -> bool { code == "en" || self.pack_file(code).exists() }
+    /// Written beside the old file and then swapped, so a phone that goes off half way keeps the old one.
+    fn save(&self) -> Result<(), String> {
+        let (new, old) = (self.dir.join("settings.new"), self.dir.join("settings.json"));
+        std::fs::write(&new, serde_json::to_vec_pretty(&self.set).unwrap()).and_then(|_| std::fs::rename(new, old)).map_err(|e| e.to_string())
+    }
+    pub fn allowed(&self, id: &str) -> Allowed { self.set.apps.get(id).cloned().unwrap_or_default() }
+    fn connected(&self) -> Vec<(String, Here)> { self.here.iter().filter(|(id, _)| self.allowed(id).connected).cloned().collect() }
+    pub fn name(&self, id: &str) -> String { suite::known(id).map(|k| k.name.to_string()).or_else(|| self.here.iter().find(|(i, _)| i == id).map(|(_, h)| h.name.clone())).unwrap_or_else(|| id.into()) }
+
+    pub fn ask(&mut self, op: &str, q: &Value) -> Value {
+        let text = |k: &str| q[k].as_str().unwrap_or("").to_string();
+        match op {
+            "state" => self.state(),
+            "screen" => screens::screen(self, &text("id")),
+            "chat" => json!(self.lines),
+            "clear" => { self.lines.clear(); self.talk.clear(); json!({}) }
+            "facts" => { if let (Some(f), Some(n)) = (self.facts.as_object_mut(), q.as_object()) { for (k, v) in n { f.insert(k.clone(), v.clone()); } } json!({}) }
+            "import" => self.import(q),
+            "set" => self.put(&text("id"), &q["value"]),
+            "apps" => { self.phone_has(q); json!({}) }
+            "installed" => { self.names = q["names"].as_array().into_iter().flatten().filter_map(|n| Some((n[0].as_str()?.into(), n[1].as_str()?.into()))).collect(); json!({}) }
+            "shared" => { let t = text("text"); if t.is_empty() { self.shared.remove(&text("app")); } else { self.shared.insert(text("app"), t.chars().take(40_000).collect()); } json!({}) }
+            "release" => {
+                let id = text("id");
+                let repo = if id == suite::SELF { suite::SELF_REPO } else { suite::known(&id).map_or("", |k| k.repo) };
+                match suite::release(repo, &q["json"]) { Some(r) => { let v = json!(r); self.releases.insert(id, r); v } None => json!({ "error": "no Android file in the newest release" }) }
+            }
+            "repos" => json!(suite::KNOWN.iter().map(|k| (k.id, k.repo)).chain([(suite::SELF, suite::SELF_REPO)]).map(|(id, r)| json!({ "id": id, "repo": r })).collect::<Vec<_>>()),
+            "packages" => json!(suite::KNOWN.iter().flat_map(|k| k.packages).collect::<Vec<_>>()),
+            "pack" => match Pack::read(&text("json")) {
+                Ok(p) if p.code == text("code") => match std::fs::write(self.pack_file(&p.code), text("json")) { Ok(_) => json!({ "speech": p.speech.url }), Err(e) => json!({ "error": e.to_string() }) },
+                Ok(_) => json!({ "error": "this is another language" }), Err(e) => json!({ "error": e }),
+            },
+            "heard" => self.heard(q),
+            "gemini" => self.gemini(q),
+            "ran" => self.ran(q),
+            "timer_done" => { let now = q["now"].as_u64().unwrap_or(0); let n = self.set.timers.len(); self.set.timers.retain(|t| *t > now + 1); let _ = self.save(); if self.set.timers.len() < n { let s = self.pack.say("timer_done", &[]); self.note(&s); json!({ "say": s }) } else { json!({}) } }
+            _ => json!({ "error": format!("no such question: {op}") }),
+        }
+    }
+
+    fn state(&self) -> Value {
+        let s = &self.set;
+        let model = if s.large { self.pack.large.as_ref().unwrap_or(&self.pack.speech) } else { &self.pack.speech };
+        let mut wake = vec![self.pack.wake.phrase.clone()];
+        wake.extend(self.pack.wake.decoys.iter().cloned());
+        wake.push("[unk]".into());
+        json!({ "welcomed": s.welcomed, "style": s.style, "palette": s.palette, "follow": s.follow, "language": s.language, "locale": self.pack.locale, "wake": s.wake, "duck": s.duck, "gain": s.gain, "car_mark": s.car_mark, "timers": s.timers,
+            "speech": model.url, "wake_phrase": self.pack.wake.phrase, "wake_words": wake, "gemini": !s.gemini_key.is_empty(),
+            "share": self.here.iter().filter(|(id, _)| { let a = self.allowed(id); a.connected && a.share }).map(|(id, h)| json!({ "id": id, "package": h.package })).collect::<Vec<_>>(),
+            "music": self.connected().iter().find(|(id, _)| id == "music").map(|(_, h)| h.package.clone()) })
+    }
+
+    /// From the app this one replaces, once: only while nothing has been chosen here.
+    fn import(&mut self, q: &Value) -> Value {
+        if self.dir.join("settings.json").exists() { return json!({ "done": false }) }
+        if let Some(k) = q["gemini_key"].as_str() { self.set.gemini_key = k.trim().into() }
+        if let Ok(h) = serde_json::from_value::<Home>(q["home"].clone()) { self.set.home = Some(h) }
+        if let Some(g) = q["gain"].as_f64() { self.set.gain = g.clamp(1.0, 8.0) }
+        if let Some(l) = q["large"].as_bool() { self.set.large = l }
+        match self.save() { Ok(_) => json!({ "done": true }), Err(e) => json!({ "error": e }) }
+    }
+
+    fn put(&mut self, id: &str, v: &Value) -> Value {
+        let (b, t) = (v.as_bool(), v.as_str().map(|s| s.trim().to_string()));
+        let s = &mut self.set;
+        let app = |s: &mut Settings, id: &str, f: &dyn Fn(&mut Allowed)| f(s.apps.entry(id.into()).or_default());
+        match (id, b, t) {
+            ("welcomed", Some(b), _) => s.welcomed = b,
+            ("follow", Some(b), _) => s.follow = b, ("large", Some(b), _) => s.large = b, ("wake", Some(b), _) => s.wake = b, ("duck", Some(b), _) => s.duck = b,
+            ("gemini_apps", Some(b), _) => s.gemini_apps = b, ("car_mark", Some(b), _) => s.car_mark = b,
+            ("style", _, Some(t)) => s.style = t, ("palette", _, Some(t)) => s.palette = t,
+            ("gemini_key", _, Some(t)) => s.gemini_key = t,
+            ("language", _, Some(t)) => { if !self.has_pack(&t) { return json!({ "error": "not downloaded" }) } self.set.language = t; self.set.large = false; self.load_pack(); self.talk.clear() }
+            ("gain", ..) if v.is_number() => s.gain = v.as_f64().unwrap_or(1.0).clamp(1.0, 8.0),
+            ("home", _, Some(t)) if t.is_empty() => s.home = None,
+            ("home", ..) if v.is_object() => match serde_json::from_value(v.clone()) { Ok(h) => s.home = Some(h), Err(e) => return json!({ "error": e.to_string() }) },
+            (x, Some(b), _) if x.starts_with("connect:") => { let id = &x[8..]; app(s, id, &|a| { a.connected = b; if !b { a.share = false } }); if !b { self.shared.remove(id); self.talk.clear() } }
+            (x, Some(b), _) if x.starts_with("share:") => { let id = &x[6..]; app(s, id, &|a| a.share = b); if !b { self.shared.remove(id); self.talk.clear() } }
+            _ => return json!({ "error": format!("cannot set {id}") }),
+        }
+        match self.save() { Ok(_) => json!({}), Err(e) => json!({ "error": e }) }
+    }
+
+    fn phone_has(&mut self, q: &Value) {
+        let mut found: Vec<(String, Here)> = vec![];
+        for a in q["apps"].as_array().into_iter().flatten() {
+            let package = a["package"].as_str().unwrap_or("").to_string();
+            let k = suite::KNOWN.iter().find(|k| k.packages.contains(&package.as_str()));
+            let d = &a["describe"];
+            let here = Here { version: a["version"].as_str().unwrap_or("").into(), name: k.map(|k| k.name.to_string()).unwrap_or_else(|| d["name"].as_str().unwrap_or(&package).chars().take(40).collect()), commands: suite::commands(d), package };
+            let id = k.map_or(here.package.clone(), |k| k.id.into());
+            // two editions of one app: the one that takes commands, else the first in the catalogue
+            match found.iter_mut().find(|(i, _)| *i == id) { Some((_, old)) => if old.commands.is_empty() && !here.commands.is_empty() { *old = here }, None => found.push((id, here)) }
+        }
+        found.sort_by_key(|(id, h)| (suite::KNOWN.iter().position(|k| k.id == id).unwrap_or(99), h.name.clone()));
+        self.here = found;
+    }
+
+    // ---- talking
+
+    fn line(&mut self, id: u64) -> &mut Line { let at = self.lines.iter().position(|l| l.id == id).unwrap_or(self.lines.len() - 1); &mut self.lines[at] }
+    fn start(&mut self, you: &str, car: bool) -> u64 {
+        let id = self.next; self.next += 1;
+        self.lines.push(Line { id, you: you.into(), answer: String::new(), by: "phone".into(), name: String::new(), car, busy: true });
+        if self.lines.len() > 200 { let l = self.lines.remove(0); self.open.remove(&l.id); }
+        id
+    }
+    fn note(&mut self, said: &str) { let id = self.start("", false); self.finish(id, "phone", said.into()); }
+    /// The last word on a question: it goes into the conversation and is read aloud.
+    fn finish(&mut self, id: u64, by: &str, say: String) -> Value {
+        self.open.remove(&id);
+        let name = if by == "phone" || by == "gemini" { String::new() } else { self.name(by) };
+        let l = self.line(id);
+        l.answer = say.clone(); l.by = by.into(); l.name = name; l.busy = false;
+        json!({ "id": id, "do": "say", "say": say })
+    }
+
+    fn heard(&mut self, q: &Value) -> Value {
+        let (text, now) = (q["text"].as_str().unwrap_or("").trim().to_string(), q["now"].as_u64().unwrap_or(0));
+        let said = words(&text);
+        if said.is_empty() { return json!({ "do": "nothing" }) }
+        let id = self.start(&text, q["car"] == true && self.set.car_mark);
+        let apps = self.connected();
+        let theirs = suite::best(&apps, &said);
+        let mut own: Option<(&str, BTreeMap<String, String>, i32)> = None;
+        for (c, all) in &self.pack.commands { for s in all.iter().filter_map(|s| Sentence::read(s)) { if let Some(f) = s.find(&said) {
+            // "set a timer for ..." only counts when a length of time follows; "open the pod bay doors" only when there is such an app
+            let fits = match c.as_str() {
+                "timer_set" => f.free.get("length").is_some_and(|l| number::duration(&words(l), &self.pack).is_some()) || f.score >= 15,
+                "open" => f.free.get("app").is_some_and(|a| suite::named(&self.names, a).is_some()),
+                _ => true,
+            };
+            if fits && own.as_ref().is_none_or(|o| o.2 < f.score) { own = Some((c, f.free, f.score)) }
+        } } }
+        match (theirs, own) {
+            (Some((app, c, free, score)), own) if own.as_ref().is_none_or(|o| o.2 <= score) => {
+                let (app, command, private) = (app.to_string(), c.id.clone(), c.private);
+                self.run(id, app, command, json!(free), private, None, &text)
+            }
+            (_, Some((c, free, _))) => { let c = c.to_string(); self.own(id, &c, free, q, now) }
+            _ if !self.set.gemini_key.is_empty() => {
+                self.open.insert(id, Open { question: text, model: 0, tried: 1, plain: false, call: None, app: String::new(), private: false, then: String::new() });
+                self.line(id).by = "gemini".into();
+                self.send(id, now, 0)
+            }
+            _ => { let s = self.pack.say("unknown", &[]); self.finish(id, "phone", s) }
+        }
+    }
+
+    fn own(&mut self, id: u64, command: &str, free: BTreeMap<String, String>, q: &Value, now: u64) -> Value {
+        let clock = |k: &str| q[k].as_str().unwrap_or("").to_string();
+        let say = |s: &Core, id: &str, f: &[(&str, &str)]| s.pack.say(id, f);
+        let t = match command {
+            "time" => say(self, "time", &[("time", &clock("time"))]),
+            "date" => say(self, "date", &[("date", &clock("date"))]),
+            "timer_set" => match free.get("length").and_then(|l| number::duration(&words(l), &self.pack)) {
+                Some(n) => { self.set.timers.push(now + n); self.set.timers.sort(); let _ = self.save(); say(self, "timer_set", &[("length", &self.pack.length(n))]) }
+                None => say(self, "timer_unclear", &[]),
+            },
+            "timer_cancel" => { let any = !self.set.timers.is_empty(); self.set.timers.clear(); let _ = self.save(); say(self, if any { "timer_cancelled" } else { "timer_none" }, &[]) }
+            "timer_left" => match self.set.timers.iter().find(|t| **t > now) { Some(t) => say(self, "timer_left", &[("length", &self.pack.length(t - now))]), None => say(self, "timer_none", &[]) },
+            "stop" => { self.open.remove(&id); self.lines.pop(); return json!({ "do": "stop" }) }
+            "torch_on" | "torch_off" => return self.act(id, json!({ "do": "torch", "on": command == "torch_on" }), say(self, command, &[])),
+            "open" => match suite::named(&self.names, &free["app"]).cloned() { Some((name, package)) => return self.act(id, json!({ "do": "open", "package": package }), say(self, "opening", &[("app", &name)])), None => say(self, "not_installed", &[("app", &free["app"])]) },
+            "home" => match self.set.home.clone() { Some(h) => return self.act(id, json!({ "do": "navigate", "lat": h.lat, "lon": h.lon, "place": h.label }), say(self, "navigating", &[("place", &h.text)])), None => say(self, "no_home", &[]) },
+            "navigate" => { let p = free["place"].clone(); return self.act(id, json!({ "do": "navigate", "place": p }), say(self, "navigating", &[("place", &p)])) }
+            _ => say(self, "unknown", &[]),
+        };
+        self.finish(id, "phone", t)
+    }
+    /// Something the phone has to do first; `then` is said when it worked.
+    fn act(&mut self, id: u64, mut what: Value, then: String) -> Value {
+        self.open.insert(id, Open { question: String::new(), model: 0, tried: 0, plain: false, call: None, app: String::new(), private: false, then });
+        what["id"] = json!(id);
+        what
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run(&mut self, id: u64, app: String, command: String, free: Value, private: bool, call: Option<Value>, question: &str) -> Value {
+        let Some(package) = self.here.iter().find(|(i, _)| *i == app).map(|(_, h)| h.package.clone()) else { return self.finish(id, "phone", String::new()) };
+        let name = self.name(&app);
+        let l = self.line(id); l.by = app.clone(); l.name = name;
+        self.open.insert(id, Open { question: question.into(), model: 0, tried: 0, plain: false, call, app, private, then: String::new() });
+        json!({ "id": id, "do": "run", "package": package, "command": command, "captures": free, "language": self.pack.code })
+    }
+
+    /// What came of a `run`, `open`, `navigate` or `torch`. `say`: the app's own words; none when it did not answer.
+    fn ran(&mut self, q: &Value) -> Value {
+        let (id, ok, now) = (q["id"].as_u64().unwrap_or(0), q["ok"] == true, q["now"].as_u64().unwrap_or(0));
+        let Some(o) = self.open.remove(&id) else { return json!({ "do": "nothing" }) };
+        if o.app.is_empty() {
+            let place = q["place"].as_str().unwrap_or("");
+            let t = if ok { o.then } else if !place.is_empty() { self.pack.say("no_place", &[("place", place)]) } else { q["say"].as_str().map(str::to_string).unwrap_or_else(|| self.pack.say("failed", &[])) };
+            return self.finish(id, "phone", t)
+        }
+        let theirs = q["say"].as_str();
+        let t = match theirs { None => self.pack.say("no_answer", &[("app", &self.name(&o.app))]), Some("") => self.pack.say(if ok { "done" } else { "failed" }, &[]), Some(s) => s.chars().take(2000).collect() };
+        if let (Some(call), false) = (o.call, o.private) {
+            // the app's own words only go to Gemini when the user shares that app
+            let outcome = match theirs { None => "the app did not answer", Some(s) if !s.is_empty() && self.allowed(&o.app).share => s, _ if ok => "done", _ => "it did not work" };
+            let mut turns = vec![gemini::turn("user", json!({ "text": o.question })), call];
+            turns.extend(gemini::result(outcome));
+            self.talk.add(now, turns);
+        }
+        self.finish(id, &o.app, t)
+    }
+
+    fn send(&mut self, id: u64, now: u64, wait: u32) -> Value {
+        let o = &self.open[&id];
+        let before = if o.plain { vec![] } else { self.talk.before(now) };
+        let apps = self.connected();
+        let tools: Vec<Tool> = if self.set.gemini_apps { apps.iter().flat_map(|(id, h)| h.commands.iter().filter(|c| !c.private).map(move |c| Tool { app: id.clone(), command: c.id.clone(), examples: c.texts.clone() })).collect() } else { vec![] };
+        let data: Vec<(String, Option<String>)> = apps.iter().filter(|(_, h)| !h.commands.is_empty()).map(|(i, h)| (h.name.clone(), self.shared.get(i).filter(|_| self.allowed(i).share).cloned())).collect();
+        let body = gemini::request(&self.open[&id].question, &self.pack.english, &tools, &data, before);
+        json!({ "id": id, "do": "gemini", "model": gemini::MODELS[self.open[&id].model], "key": self.set.gemini_key, "body": body, "wait": wait })
+    }
+
+    fn gemini(&mut self, q: &Value) -> Value {
+        let (id, now) = (q["id"].as_u64().unwrap_or(0), q["now"].as_u64().unwrap_or(0));
+        let Some(o) = self.open.get_mut(&id) else { return json!({ "do": "nothing" }) };
+        let (a, content) = gemini::answer(q["status"].as_u64().unwrap_or(0) as u32, &q["body"], o.model, o.tried, o.plain);
+        match a {
+            Answer::Again { model, wait, plain } => { o.tried = if model == o.model { o.tried + 1 } else { 1 }; o.model = model; o.plain = plain; self.send(id, now, wait) }
+            Answer::Fail(why) => self.finish(id, "gemini", format!("{}: {why}", self.pack.say("no_answer", &[("app", "Gemini")]))),
+            Answer::Say(t) => {
+                let asked = gemini::turn("user", json!({ "text": o.question }));
+                if let Some(c) = content { self.talk.add(now, vec![asked, c]) }
+                self.finish(id, "gemini", t)
+            }
+            Answer::Run { app, command, free } => {
+                let question = o.question.clone();
+                // it may only call what it was offered, whatever it says
+                let there = self.set.gemini_apps && self.connected().iter().any(|(i, h)| *i == app && h.commands.iter().any(|c| c.id == command && !c.private));
+                if there { self.run(id, app, command, free, false, content, &question) } else { let s = self.pack.say("failed", &[]); self.finish(id, "gemini", s) }
+            }
+        }
+    }
+}
