@@ -65,7 +65,7 @@ object Ear {
         val size = maxOf(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), PIECE * 2 * 8)
         val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size)
         check(mic.state == AudioRecord.STATE_INITIALIZED) { "the microphone is not free" }
-        val waiter = Recognizer(model, RATE.toFloat(), words.toString())
+        val waiter = Recognizer(model, RATE.toFloat(), words.toString()).apply { setWords(true) }
         val free = Recognizer(model, RATE.toFloat())
         val piece = ShortArray(PIECE)
         val last = ArrayDeque<ShortArray>() // the last half second: a sentence said in one breath with the wake word goes on in it
@@ -98,17 +98,27 @@ object Ear {
                 if (ask) { take(false); continue }
                 if (Mouth.talking) { hits = 0; waiter.reset(); continue } // it would hear itself
                 val done = waiter.acceptWaveForm(piece, n)
-                val heard = JSONObject(if (done) waiter.result else waiter.partialResult).optString(if (done) "text" else "partial")
-                val there = if (done) phrase in heard else heard.endsWith(phrase)
+                var r = JSONObject(if (done) waiter.result else waiter.partialResult)
+                val there = if (done) phrase in r.optString("text") else r.optString("partial").endsWith(phrase)
                 hits = if (there) hits + 1 else 0
-                if (hits >= NEED || (done && there)) take(true)
+                if (hits >= NEED || (done && there)) {
+                    // a guess can still change: asked for its last word, it also says how sure it is of each one
+                    if (!done) r = JSONObject(waiter.finalResult)
+                    if (sure(r, phrase)) take(true) else { hits = 0; waiter.reset() }
+                }
             }
         } finally {
             runCatching { mic.stop() }; mic.release(); waiter.close(); free.close()
         }
     }
     /** how many tenths of a second the wake word has to stay the best guess (measured: scripts/wake-test) */
-    private const val NEED = 2
+    private const val NEED = 3
+    private const val SURE = 0.6
+    private fun sure(r: JSONObject, phrase: String): Boolean {
+        val said = r.list("result").each { it.optString("word") to it.optDouble("conf") }
+        val w = phrase.split(' ')
+        return said.windowed(w.size).any { part -> part.map { it.first } == w && part.all { it.second >= SURE } }
+    }
 
     /** the end of the wake word can still be in the sentence */
     private fun clean(text: String, phrase: String): String { val w = phrase.split(' '); var t = text; for (i in w.indices) { val tail = w.drop(i).joinToString(" "); if (t.startsWith("$tail ")) { t = t.removePrefix("$tail "); break } }; return t }

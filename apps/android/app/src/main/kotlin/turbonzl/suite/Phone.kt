@@ -42,7 +42,7 @@ object Phone {
         val apps = JSONArray()
         for (p in (known + hooks.keys).distinct()) {
             val info = runCatching { pm.getPackageInfo(p, 0) }.getOrNull() ?: continue
-            val says = if (p in hooks) call(p, 1, json("v" to 1), 5000) else null
+            val says = if (hooks.containsKey(p)) call(p, 1, json("v" to 1), 5000) else null
             apps.put(json("package" to p, "version" to (info.versionName ?: ""), "describe" to says))
         }
         Core.get("apps", "apps" to apps)
