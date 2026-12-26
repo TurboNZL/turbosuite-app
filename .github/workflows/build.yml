@@ -54,14 +54,16 @@ jobs:
           echo "signed=yes" >> "$GITHUB_OUTPUT"
       - run: scripts/get-sherpa.sh && scripts/build-native.sh arm64-v8a x86_64
       - name: The kit's tests, the app, and one for the emulator
-        env: { VERSION: '${{ needs.core.outputs.version }}' }
+        env: { VERSION: '${{ needs.core.outputs.version }}', SIGNED: '${{ steps.key.outputs.signed }}' }
         run: |
           mkdir -p out
           gradle -p apps/android :kit:testDebugUnitTest :app:assembleRelease -PappVersion="$VERSION" -Pabis=arm64-v8a
           cp apps/android/app/build/outputs/apk/release/app-release.apk "out/turbosuite-app-$VERSION-android.apk"
           gradle -p apps/android :app:assembleDebug -PappVersion="$VERSION" -Pabis=x86_64
           cp apps/android/app/build/outputs/apk/debug/app-debug.apk out/emulator.apk
-          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs "out/turbosuite-app-$VERSION-android.apk" | grep SHA-256
+          cert=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs "out/turbosuite-app-$VERSION-android.apk" | grep -i 'certificate SHA-256'); echo "$cert"
+          # an APK with another key could not update the app, and the other apps would not answer it: never release one
+          if [ "$SIGNED" = yes ] && ! echo "$cert" | grep -q 5039379be5058a5ed1c1299b79ecf2304efda0e1fe75e8e62d91d656f5a11364; then echo "::error::This is not signed with the TurboSuite key"; exit 1; fi
           ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out, retention-days: 3 }
