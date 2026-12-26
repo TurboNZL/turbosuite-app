@@ -24,7 +24,7 @@ object Store {
         val bad = Core.get("set", "id" to id, "value" to value).text("error")
         if (bad != null) notice = bad
         refresh()
-        if (before.optString("speech") != state.optString("speech")) { Speech.check(); Ear.reload() }
+        if (before.optString("speech") != state.optString("speech") || before.optString("better") != state.optString("better")) { Speech.check(); Ear.reload() }
         if (id == "wake" || id == "welcomed") ListenService.match()
         if (id.startsWith("connect:") || id.startsWith("share:")) Phone.share()
     }

@@ -5,7 +5,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 #[derive(Deserialize, Clone, Debug)]
-pub struct Model { pub url: String, pub mb: u32 }
+pub struct Model { #[serde(default)] pub id: String, pub url: String, pub mb: u32, #[serde(default)] pub sha256: String }
 #[derive(Deserialize, Clone, Debug)]
 pub struct Wake { pub phrase: String, #[serde(default)] pub decoys: Vec<String> }
 
@@ -17,7 +17,8 @@ pub struct Pack {
     pub english: String,
     pub locale: String,
     pub speech: Model,
-    #[serde(default)] pub large: Option<Model>,
+    /// stronger models that read the finished sentence again, "good" and "best": one of them is used
+    #[serde(default)] pub better: Vec<Model>,
     pub wake: Wake,
     pub numbers: BTreeMap<String, u64>,
     /// the numbers that double as "a": an hour
@@ -39,7 +40,7 @@ impl Pack {
         for c in COMMANDS { if p.commands.get(*c).is_none_or(Vec::is_empty) { return Err(format!("no sentence for {c}")) } }
         for s in SAY { if !p.say.contains_key(*s) { return Err(format!("nothing to say for {s}")) } }
         for s in p.commands.values().flatten() { Sentence::read(s).ok_or(format!("not a sentence: {s}"))?; }
-        for m in std::iter::once(&p.speech).chain(&p.large) { if !m.url.starts_with("https://") { return Err("a model has to come over https".into()) } }
+        for m in std::iter::once(&p.speech).chain(&p.better) { if !m.url.starts_with("https://") { return Err("a model has to come over https".into()) } }
         Ok(p)
     }
     pub fn english() -> Pack { Pack::read(include_str!("../../../packs/en.json")).expect("the built-in language") }

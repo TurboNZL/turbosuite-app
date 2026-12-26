@@ -43,6 +43,16 @@ impl Phone {
     assert_eq!(p.ask("ran", json!({ "id": a["id"], "ok": true }))["say"], "Torch on");
     assert_eq!(p.say("never mind")["do"], "stop");
 }
+#[test] fn learns_from_a_correction() {
+    let mut p = Phone::new("fixes"); p.all();
+    let hear = |p: &mut Phone, t: &str| p.ask("heard", json!({ "text": t, "spoken": true, "now": 1000 }));
+    let a = hear(&mut p, "Play Isaiah Russia."); assert_eq!(a["captures"]["query"], "isaiah russia");
+    p.ask("fix", json!({ "id": a["id"], "text": "play Isaiah Rashad" }));
+    assert_eq!(hear(&mut p, "play russia")["captures"]["query"], "rashad");
+    // typed words are meant as they are
+    assert_eq!(p.say("play russia")["captures"]["query"], "russia");
+    p.set("unlearn:0", Value::Null); assert_eq!(hear(&mut p, "play russia")["captures"]["query"], "russia");
+}
 #[test] fn timers() {
     let mut p = Phone::new("timers");
     assert_eq!(p.say("set a timer for an hour and a half")["say"], "Timer set for 1 hour and 30 minutes");
@@ -99,12 +109,12 @@ fn call(c: &str) -> Value { json!({ "candidates": [{ "content": { "role": "model
 }
 #[test] fn keeps_what_the_old_app_had() {
     let mut p = Phone::new("import");
-    let old = json!({ "gemini_key": "abc", "home": { "text": "1 A St", "label": "1 A Street", "lat": -37.0, "lon": 175.0 }, "gain": 2.0, "large": true });
+    let old = json!({ "gemini_key": "abc", "home": { "text": "1 A St", "label": "1 A Street", "lat": -37.0, "lon": 175.0 }, "gain": 2.0 });
     assert_eq!(p.ask("import", old.clone())["done"], true);
     p.set("gemini_key", json!("new"));
     assert_eq!(p.ask("import", old)["done"], false);
     let again = Core::open(&p.dir);
-    assert_eq!((again.set.gemini_key.as_str(), again.set.home.unwrap().lat, again.set.large, again.set.gain), ("new", -37.0, true, 2.0));
+    assert_eq!((again.set.gemini_key.as_str(), again.set.home.unwrap().lat, again.set.gain), ("new", -37.0, 2.0));
 }
 #[test] fn languages() {
     let mut p = Phone::new("lang");

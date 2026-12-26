@@ -37,7 +37,7 @@ class Suite : Application() {
         // the address its model came from says which one it is
         val from = runCatching { File(filesDir, "vosk-model-url").readText().trim() }.getOrDefault("")
         val here = File(old, "ivector").exists() && "/vosk-model-" in from
-        val done = Core.get("import", "gemini_key" to gemini.getString("api_key", ""), "home" to home, "large" to (here && "0.22-lgraph" in from)).optBoolean("done")
+        val done = Core.get("import", "gemini_key" to gemini.getString("api_key", ""), "home" to home).optBoolean("done")
         if (done && here) Speech.folder(from).let { it.parentFile?.mkdirs(); old.renameTo(it) }
         return done
     }

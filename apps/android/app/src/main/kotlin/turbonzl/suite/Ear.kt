@@ -69,27 +69,37 @@ object Ear {
         val free = Recognizer(model, RATE.toFloat())
         val piece = ShortArray(PIECE)
         val last = ArrayDeque<ShortArray>() // the last half second: a sentence said in one breath with the wake word goes on in it
+        val whole = ArrayList<ShortArray>() // the sentence as sound, for the second reading
         var hits = 0; var quiet = 0; var taking = false; var skip = 0
         fun take(carry: Boolean) {
             taking = true; ask = false; quiet = 0; partly = ""; doing = Doing.LISTENING; free.reset(); Mouth.hush(); Mouth.duck()
-            if (carry) for (p in last) free.acceptWaveForm(p, p.size) else { beep(); skip = 2 }
+            Thread(Sharp::wake).start(); whole.clear()
+            if (carry) for (p in last) { free.acceptWaveForm(p, p.size); whole += p } else { beep(); skip = 2 }
         }
         fun rest() { taking = false; partly = ""; hits = 0; waiter.reset(); doing = if (wake) Doing.WAITING else Doing.OFF }
         try {
             mic.startRecording()
             doing = Doing.WAITING
             while ((wake || ask || taking) && !fresh) {
-                val n = mic.read(piece, 0, PIECE)
+                val n = if (BuildConfig.DEBUG) pretend(piece) ?: mic.read(piece, 0, PIECE) else mic.read(piece, 0, PIECE)
                 if (n <= 0) { check(n == 0) { "the microphone was taken away" }; continue }
                 val gain = Store.state.optDouble("gain", 1.0)
                 if (gain > 1.01) for (i in 0 until n) piece[i] = (piece[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
                 if (stop) { stop = false; if (taking) { Mouth.release(); rest() }; continue }
                 if (taking) {
                     if (skip > 0) { skip--; continue } // our own beep
+                    whole += piece.copyOf(n)
                     val done = free.acceptWaveForm(piece, n)
                     val text = JSONObject(if (done) free.result else free.partialResult).optString(if (done) "text" else "partial")
                     quiet = if (text.isBlank()) quiet + 1 else 0
-                    if (done && text.isNotBlank()) { rest(); Assistant.hear(clean(text, phrase), true) }
+                    if (done && text.isNotBlank()) {
+                        val sound = FloatArray(whole.sumOf { it.size }); var at = 0
+                        for (w in whole) for (x in w) sound[at++] = x / 32768f
+                        val at0 = android.os.SystemClock.elapsedRealtime()
+                        val best = Sharp.read(sound) ?: text
+                        if (BuildConfig.DEBUG) Log.i("TurboSuite", "heard \"$text\", read again as \"$best\" in ${android.os.SystemClock.elapsedRealtime() - at0} ms")
+                        rest(); Assistant.hear(clean(best, phrase), true)
+                    }
                     else if (quiet > 60) { Mouth.release(); rest() }
                     else if (text != partly) partly = text
                     continue
@@ -120,7 +130,19 @@ object Ear {
         return said.windowed(w.size).any { part -> part.map { it.first } == w && part.all { it.second >= SURE } }
     }
 
+    private var tape: java.io.InputStream? = null
+    /** An emulator has no voice in front of it: a test build hears `test.pcm` in its own folder instead, once, at the speed of speech. */
+    private fun pretend(piece: ShortArray): Int? {
+        val f = java.io.File(Suite.app.filesDir, "test.pcm")
+        if (tape == null) { if (!f.exists()) return null; tape = f.readBytes().inputStream(); f.delete() }
+        val b = ByteArray(PIECE * 2); val n = tape!!.read(b)
+        Thread.sleep(95)
+        if (n < 2) { tape = null; return null }
+        java.nio.ByteBuffer.wrap(b, 0, n).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(piece, 0, n / 2)
+        return n / 2
+    }
+
     /** the end of the wake word can still be in the sentence */
-    private fun clean(text: String, phrase: String): String { val w = phrase.split(' '); var t = text; for (i in w.indices) { val tail = w.drop(i).joinToString(" "); if (t.startsWith("$tail ")) { t = t.removePrefix("$tail "); break } }; return t }
+    private fun clean(text: String, phrase: String): String = text.replaceFirst(Regex("^\\W*(?:${phrase.split(' ').dropLast(1).joinToString("") { Regex.escape(it) + "\\W+" }})?${Regex.escape(phrase.substringAfterLast(' '))}\\b\\W+", RegexOption.IGNORE_CASE), "")
     private fun beep() { runCatching { val t = ToneGenerator(AudioManager.STREAM_MUSIC, 60); t.startTone(ToneGenerator.TONE_PROP_BEEP, 120); android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ t.release() }, 300) } }
 }

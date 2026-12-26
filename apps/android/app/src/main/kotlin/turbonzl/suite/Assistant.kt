@@ -24,7 +24,7 @@ object Assistant {
         val locale = Locale.forLanguageTag(Store.state.optString("locale", "en-US"))
         val at = Date()
         Phone.lookIfOld(); Phone.shareIfOld()
-        var a = Core.get("heard", "text" to text, "car" to Suite.inCar, "now" to now(), "time" to DateFormat.getTimeFormat(Suite.app).format(at),
+        var a = Core.get("heard", "text" to text, "spoken" to spoken, "car" to Suite.inCar, "now" to now(), "time" to DateFormat.getTimeFormat(Suite.app).format(at),
             "date" to DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), at).toString())
         // each step ends in something to say; the count is only there so that a mistake cannot go round for ever
         for (step in 0 until 12) {
@@ -40,6 +40,9 @@ object Assistant {
             }
         }
     } }
+
+    /** Somebody put a sentence right: it is remembered, and done as it was meant. */
+    fun fix(id: Long, text: String) = Suite.work.launch { Core.get("fix", "id" to id, "text" to text); Store.refresh(); hear(text, false) }
 
     private fun done(a: JSONObject, ok: Boolean): JSONObject = Core.get("ran", "id" to a.getLong("id"), "ok" to ok,
         "say" to if (!ok && a.optString("do") != "torch" && !Settings.canDrawOverlays(Suite.app)) "Android only lets me do that from the background when \"Display over other apps\" is allowed. It is under Permissions in the settings." else null)

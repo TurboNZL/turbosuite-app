@@ -51,6 +51,8 @@ dependencies {
     // speech recognition on the phone (Apache 2.0)
     implementation("com.alphacephei:vosk-android:0.3.70@aar")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
+    // the stronger speech model's engine (Apache 2.0): scripts/get-sherpa.sh puts it there
+    implementation(files("libs/sherpa-onnx.aar"))
     // tells whether the phone is connected to a car
     implementation("androidx.car.app:app:1.7.0")
 }

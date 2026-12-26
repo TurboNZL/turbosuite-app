@@ -14,7 +14,9 @@ The hub of the suite on Android: manages the other apps, voice ("Hey Turbo"), an
 | Topic | Decision |
 |---|---|
 | Wake word | "Hey Turbo", spotted by Vosk with a small vocabulary of sound-alikes. No trained model, so no licence trouble (openWakeWord's are non-commercial). Measured with `scripts/wake-test` |
-| Old settings | The Gemini key, home address, boost and speech model of TurboDroid Auto are taken over once (`Suite.moveIn`). Its files with settings stay untouched |
+| Accents | The owner has a New Zealand accent. Vosk follows along and spots the wake word; then Parakeet reads the finished sentence again. Wrong words on two New Zealand voices no engine had met: Vosk 34 % and 23 %, Parakeet 110M 21 % and 14 %, Parakeet 0.6B 14 % and 8.5 % (`scripts/accent-test`; Wikipedia articles read aloud, so names and years make every number high). Do not measure with VCTK: Parakeet was trained on it and scores 1.4 % there |
+| Corrections | Tapping your own words and putting them right teaches a replacement (`fixes.rs`), used on spoken sentences only |
+| Old settings | The Gemini key, home address, boost and small speech model of TurboDroid Auto are taken over once (`Suite.moveIn`). Its files with settings stay untouched |
 | Languages | English is built in; others are `packs/<code>.json` from `main` plus a Vosk model. The apps' own commands are English for now; Gemini bridges that |
 | Car | A plain media app. No Car App Library: the owner does not want custom car screens |
 

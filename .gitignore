@@ -5,3 +5,5 @@ local.properties
 *.apk
 jniLibs/
 node_modules/
+apps/android/app/libs/
+__pycache__/

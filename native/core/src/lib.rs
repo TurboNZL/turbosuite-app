@@ -3,6 +3,7 @@
 //! `sentence` (does this match?), `number` (spoken numbers), `pack` (a language), `suite` (the apps), `gemini` (requests and answers),
 //! `screens` (what is on each page), and `core`, which puts them together.
 pub mod core;
+pub mod fixes;
 pub mod gemini;
 pub mod number;
 pub mod pack;

@@ -7,10 +7,20 @@
   "url": "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
   "mb": 40
  },
- "large": {
-  "url": "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip",
-  "mb": 128
- },
+ "better": [
+  {
+   "id": "good",
+   "url": "https://github.com/TurboNZL/turbosuite-app/releases/download/speech-1/parakeet-110m-en.zip",
+   "mb": 101,
+   "sha256": "6ac46f9080f7db1426d4c19d34515672a1230095db537ca57b152b64ed9f852a"
+  },
+  {
+   "id": "best",
+   "url": "https://github.com/TurboNZL/turbosuite-app/releases/download/speech-1/parakeet-600m-en.zip",
+   "mb": 473,
+   "sha256": "5d422f0871a02a49e2a639db044db70ee8dd7af0fd58d595e4b3ce84d3ac2115"
+  }
+ ],
  "wake": {
   "phrase": "hey turbo",
   "decoys": [

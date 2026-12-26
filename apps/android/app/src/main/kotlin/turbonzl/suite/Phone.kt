@@ -29,7 +29,7 @@ object Phone {
     fun permissions() = Store.facts(
         "mic" to allowed(Manifest.permission.RECORD_AUDIO), "notify" to (Build.VERSION.SDK_INT < 33 || allowed(Manifest.permission.POST_NOTIFICATIONS)),
         "overlay" to Settings.canDrawOverlays(app), "battery" to app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName),
-        "version" to BuildConfig.VERSION_NAME, "speech_ready" to Speech.ready())
+        "version" to BuildConfig.VERSION_NAME, "speech_ready" to Speech.ready(), "better_ready" to Speech.betterReady())
 
     /** Finds the apps again. Asking them what they can do starts them, so it is not done at every turn. */
     suspend fun look() {

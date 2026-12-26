@@ -13,7 +13,12 @@ const near = (words) => list(words);
 
 const en = {
   code: 'en', name: 'English', english: 'English', locale: 'en-US',
-  speech: vosk('vosk-model-small-en-us-0.15', 40), large: vosk('vosk-model-en-us-0.22-lgraph', 128),
+  speech: vosk('vosk-model-small-en-us-0.15', 40), 
+  // They read the finished sentence again. NVIDIA's parakeet-tdt_ctc-110m and parakeet-tdt-0.6b-v2 (CC BY 4.0), packed as zips on this repository's release `speech-1`.
+  better: [
+    { id: 'good', url: 'https://github.com/TurboNZL/turbosuite-app/releases/download/speech-1/parakeet-110m-en.zip', mb: 101, sha256: '6ac46f9080f7db1426d4c19d34515672a1230095db537ca57b152b64ed9f852a' },
+    { id: 'best', url: 'https://github.com/TurboNZL/turbosuite-app/releases/download/speech-1/parakeet-600m-en.zip', mb: 473, sha256: '5d422f0871a02a49e2a639db044db70ee8dd7af0fd58d595e4b3ce84d3ac2115' },
+  ],
   wake: { phrase: 'hey turbo', decoys: [...new Set(decoys)] },
   numbers: { ...from('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'), ...from('twenty thirty forty fifty sixty seventy eighty ninety', 20, 10), a: 1, an: 1, hundred: 100, thousand: 1000 },
   ones: ['a', 'an'], join: ['and'], half: ['half'],

@@ -52,7 +52,7 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$RUNNER_TEMP/suite.enc" -out "$RUNNER_TEMP/release.jks" -pass env:SUITE_PASS
           { echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"; echo "ANDROID_KEYSTORE_PASSWORD=$SUITE_PASS"; echo "ANDROID_KEY_ALIAS=turbosuite"; echo "ANDROID_KEY_PASSWORD=$SUITE_PASS"; } >> "$GITHUB_ENV"
           echo "signed=yes" >> "$GITHUB_OUTPUT"
-      - run: scripts/build-native.sh arm64-v8a x86_64
+      - run: scripts/get-sherpa.sh && scripts/build-native.sh arm64-v8a x86_64
       - name: The kit's tests, the app, and one for the emulator
         env: { VERSION: '${{ needs.core.outputs.version }}' }
         run: |

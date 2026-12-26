@@ -43,26 +43,31 @@ object Downloads {
     }
 }
 
-/** The speech models (Vosk), one folder for each. */
+/** The speech models, one folder for each: Vosk, which listens along, and for some languages a stronger one that reads the sentence again. */
 object Speech {
     fun folder(url: String) = File(Suite.app.filesDir, "speech/" + url.substringAfterLast('/').removeSuffix(".zip").filter { it.isLetterOrDigit() || it in "-._" })
-    fun ready(url: String = Store.state.optString("speech")) = url.isNotEmpty() && File(folder(url), "ivector").exists()
-    fun check() { Store.facts("speech_ready" to ready()); if (!ready() && Store.state.optBoolean("welcomed")) get() else ListenService.match() }
-    fun get() {
-        val url = Store.state.optString("speech")
-        Downloads.start("speech") {
-            fetch("speech", url)
-            Store.facts("speech_ready" to ready())
-            // only the one in use stays: they are large
-            folder(url).parentFile?.listFiles()?.filter { it != folder(Store.state.optString("speech")) }?.forEach { it.deleteRecursively() }
-            Ear.reload(); ListenService.match()
-        }
+    private fun whole(d: File) = File(d, "ivector").exists() || (File(d, "model.int8.onnx").exists() || File(d, "joiner.int8.onnx").exists()) && File(d, "tokens.txt").exists()
+    private val main get() = Store.state.optString("speech")
+    private val better get() = Store.state.optString("better")
+    /** enough to listen; the stronger one can still be missing */
+    fun ready() = main.isNotEmpty() && whole(folder(main))
+    fun betterReady() = better.isNotEmpty() && whole(folder(better))
+    private fun missing() = !ready() || better.isNotEmpty() && !betterReady()
+    fun check() { Phone.permissions(); if (missing() && Store.state.optBoolean("welcomed")) get() else ListenService.match() }
+    fun get() = Downloads.start("speech") {
+        fetch("speech", main, "")
+        Phone.permissions(); Ear.reload(); ListenService.match()
+        if (better.isNotEmpty()) fetch("speech", better, Store.state.optString("better_sha256"))
+        // only those in use stay: they are large
+        folder(main).parentFile?.listFiles()?.filter { it != folder(main) && (better.isEmpty() || it != folder(better)) }?.forEach { it.deleteRecursively() }
+        Phone.permissions()
     }
-    private fun fetch(id: String, url: String) {
-        if (ready(url)) return
+    private fun fetch(id: String, url: String, sum: String) {
+        if (whole(folder(url))) return
         val zip = File(Suite.app.cacheDir, "speech.zip"); val half = File(Suite.app.filesDir, "speech/half")
         try {
             Downloads.file(id, url, zip)
+            if (sum.isNotEmpty() && sum != sum(zip)) throw IOException("The file is not what it should be")
             half.deleteRecursively(); half.mkdirs()
             ZipInputStream(zip.inputStream().buffered()).use { z ->
                 while (true) {
@@ -73,11 +78,12 @@ object Speech {
                     if (e.isDirectory) f.mkdirs() else { f.parentFile?.mkdirs(); f.outputStream().use { z.copyTo(it) } }
                 }
             }
-            if (!File(half, "ivector").exists()) throw IOException("The file is not what it should be")
+            if (!whole(half)) throw IOException("The file is not what it should be")
             folder(url).deleteRecursively()
             if (!half.renameTo(folder(url))) throw IOException("There is no room for it")
         } finally { zip.delete(); half.deleteRecursively() }
     }
+    private fun sum(f: File): String { val d = java.security.MessageDigest.getInstance("SHA-256"); f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }; return d.digest().joinToString("") { "%02x".format(it) } }
 
     /** A language: its words from this app's repository, then its speech model. */
     fun language(code: String) = Downloads.start("language") {
@@ -85,7 +91,7 @@ object Speech {
             val words = Downloads.text("https://raw.githubusercontent.com/TurboNZL/turbosuite-app/main/packs/$code.json")
             Core.get("pack", "code" to code, "json" to words).text("error")?.let { throw IOException(it) }
         }
-        fetch("language", if (code == "en") EN else JSONObject(File(Suite.app.filesDir, "pack-$code.json").readText()).getJSONObject("speech").getString("url"))
+        fetch("language", if (code == "en") EN else JSONObject(File(Suite.app.filesDir, "pack-$code.json").readText()).getJSONObject("speech").getString("url"), "")
         Store.set("language", code).join()
     }
     private const val EN = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"

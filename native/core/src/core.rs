@@ -1,4 +1,5 @@
 //! Puts the pieces together. It keeps what the user chose (one file), what the phone reported, and the conversation, and answers questions about them.
+use crate::fixes::{self, Fix};
 use crate::gemini::{self, Answer, Talk, Tool};
 use crate::number;
 use crate::pack::Pack;
@@ -18,7 +19,8 @@ pub struct Home { pub text: String, pub label: String, pub lat: f64, pub lon: f6
 pub struct Settings {
     pub welcomed: bool,
     pub style: String, pub palette: String, pub follow: bool,
-    pub language: String, pub large: bool,
+    pub language: String, /** "", "good" or "best" */ pub better: String,
+    pub fixes: Vec<Fix>,
     pub wake: bool, pub duck: bool, pub gain: f64,
     pub gemini_key: String, pub gemini_apps: bool,
     pub home: Option<Home>,
@@ -28,12 +30,12 @@ pub struct Settings {
     pub timers: Vec<u64>,
 }
 impl Default for Settings {
-    fn default() -> Self { Settings { welcomed: false, style: "liquid".into(), palette: "red".into(), follow: true, language: "en".into(), large: false, wake: true, duck: true, gain: 1.0, gemini_key: String::new(), gemini_apps: true, home: None, car_mark: true, apps: BTreeMap::new(), timers: vec![] } }
+    fn default() -> Self { Settings { welcomed: false, style: "liquid".into(), palette: "red".into(), follow: true, language: "en".into(), better: "good".into(), fixes: vec![], wake: true, duck: true, gain: 1.0, gemini_key: String::new(), gemini_apps: true, home: None, car_mark: true, apps: BTreeMap::new(), timers: vec![] } }
 }
 
 /// One thing said and what came of it.
 #[derive(Serialize, Clone, Debug)]
-pub struct Line { pub id: u64, pub you: String, pub answer: String, /** "phone", "gemini" or an app's id */ pub by: String, pub name: String, pub car: bool, pub busy: bool }
+pub struct Line { pub id: u64, pub you: String, /** as it was heard, before anything was put right; empty when it was typed */ pub heard: String, pub answer: String, /** "phone", "gemini" or an app's id */ pub by: String, pub name: String, pub car: bool, pub busy: bool }
 
 /// A question that waits for the app around the core to report back.
 struct Open { question: String, model: usize, tried: u32, plain: bool, /** Gemini's own turn, when it asked for the command */ call: Option<Value>, app: String, private: bool, then: String }
@@ -76,6 +78,7 @@ impl Core {
         std::fs::write(&new, serde_json::to_vec_pretty(&self.set).unwrap()).and_then(|_| std::fs::rename(new, old)).map_err(|e| e.to_string())
     }
     pub fn allowed(&self, id: &str) -> Allowed { self.set.apps.get(id).cloned().unwrap_or_default() }
+    pub fn better(&self) -> Option<&crate::pack::Model> { self.pack.better.iter().find(|b| b.id == self.set.better) }
     fn connected(&self) -> Vec<(String, Here)> { self.here.iter().filter(|(id, _)| self.allowed(id).connected).cloned().collect() }
     pub fn name(&self, id: &str) -> String { suite::known(id).map(|k| k.name.to_string()).or_else(|| self.here.iter().find(|(i, _)| i == id).map(|(_, h)| h.name.clone())).unwrap_or_else(|| id.into()) }
 
@@ -104,6 +107,10 @@ impl Core {
                 Ok(_) => json!({ "error": "this is another language" }), Err(e) => json!({ "error": e }),
             },
             "heard" => self.heard(q),
+            "fix" => {
+                let Some(l) = self.lines.iter().find(|l| q["id"] == l.id) else { return json!({ "error": "that sentence is gone" }) };
+                if let Some(f) = fixes::learn(if l.heard.is_empty() { &l.you } else { &l.heard }, &text("text")) { fixes::add(&mut self.set.fixes, f.clone()); let _ = self.save(); json!(f) } else { json!({}) }
+            }
             "gemini" => self.gemini(q),
             "ran" => self.ran(q),
             "timer_done" => { let now = q["now"].as_u64().unwrap_or(0); let n = self.set.timers.len(); self.set.timers.retain(|t| *t > now + 1); let _ = self.save(); if self.set.timers.len() < n { let s = self.pack.say("timer_done", &[]); self.note(&s); json!({ "say": s }) } else { json!({}) } }
@@ -113,12 +120,12 @@ impl Core {
 
     fn state(&self) -> Value {
         let s = &self.set;
-        let model = if s.large { self.pack.large.as_ref().unwrap_or(&self.pack.speech) } else { &self.pack.speech };
+        let better = self.better();
         let mut wake = vec![self.pack.wake.phrase.clone()];
         wake.extend(self.pack.wake.decoys.iter().cloned());
         wake.push("[unk]".into());
         json!({ "welcomed": s.welcomed, "style": s.style, "palette": s.palette, "follow": s.follow, "language": s.language, "locale": self.pack.locale, "wake": s.wake, "duck": s.duck, "gain": s.gain, "car_mark": s.car_mark, "timers": s.timers,
-            "speech": model.url, "wake_phrase": self.pack.wake.phrase, "wake_words": wake, "gemini": !s.gemini_key.is_empty(),
+            "speech": self.pack.speech.url, "better": better.map_or("", |b| &b.url), "better_sha256": better.map_or("", |b| &b.sha256), "wake_phrase": self.pack.wake.phrase, "wake_words": wake, "gemini": !s.gemini_key.is_empty(),
             "share": self.here.iter().filter(|(id, _)| { let a = self.allowed(id); a.connected && a.share }).map(|(id, h)| json!({ "id": id, "package": h.package })).collect::<Vec<_>>(),
             "music": self.connected().iter().find(|(id, _)| id == "music").map(|(_, h)| h.package.clone()) })
     }
@@ -129,7 +136,6 @@ impl Core {
         if let Some(k) = q["gemini_key"].as_str() { self.set.gemini_key = k.trim().into() }
         if let Ok(h) = serde_json::from_value::<Home>(q["home"].clone()) { self.set.home = Some(h) }
         if let Some(g) = q["gain"].as_f64() { self.set.gain = g.clamp(1.0, 8.0) }
-        if let Some(l) = q["large"].as_bool() { self.set.large = l }
         match self.save() { Ok(_) => json!({ "done": true }), Err(e) => json!({ "error": e }) }
     }
 
@@ -139,12 +145,13 @@ impl Core {
         let app = |s: &mut Settings, id: &str, f: &dyn Fn(&mut Allowed)| f(s.apps.entry(id.into()).or_default());
         match (id, b, t) {
             ("welcomed", Some(b), _) => s.welcomed = b,
-            ("follow", Some(b), _) => s.follow = b, ("large", Some(b), _) => s.large = b, ("wake", Some(b), _) => s.wake = b, ("duck", Some(b), _) => s.duck = b,
+            ("follow", Some(b), _) => s.follow = b, ("wake", Some(b), _) => s.wake = b, ("duck", Some(b), _) => s.duck = b,
             ("gemini_apps", Some(b), _) => s.gemini_apps = b, ("car_mark", Some(b), _) => s.car_mark = b,
             ("style", _, Some(t)) => s.style = t, ("palette", _, Some(t)) => s.palette = t,
-            ("gemini_key", _, Some(t)) => s.gemini_key = t,
-            ("language", _, Some(t)) => { if !self.has_pack(&t) { return json!({ "error": "not downloaded" }) } self.set.language = t; self.set.large = false; self.load_pack(); self.talk.clear() }
+            ("gemini_key", _, Some(t)) => s.gemini_key = t, ("better", _, Some(t)) => s.better = t,
+            ("language", _, Some(t)) => { if !self.has_pack(&t) { return json!({ "error": "not downloaded" }) } self.set.language = t; self.load_pack(); self.talk.clear() }
             ("gain", ..) if v.is_number() => s.gain = v.as_f64().unwrap_or(1.0).clamp(1.0, 8.0),
+            (x, ..) if x.starts_with("unlearn:") => { let i = x[8..].parse::<usize>().unwrap_or(usize::MAX); if i < s.fixes.len() { s.fixes.remove(i); } }
             ("home", _, Some(t)) if t.is_empty() => s.home = None,
             ("home", ..) if v.is_object() => match serde_json::from_value(v.clone()) { Ok(h) => s.home = Some(h), Err(e) => return json!({ "error": e.to_string() }) },
             (x, Some(b), _) if x.starts_with("connect:") => { let id = &x[8..]; app(s, id, &|a| { a.connected = b; if !b { a.share = false } }); if !b { self.shared.remove(id); self.talk.clear() } }
@@ -174,7 +181,7 @@ impl Core {
     fn line(&mut self, id: u64) -> &mut Line { let at = self.lines.iter().position(|l| l.id == id).unwrap_or(self.lines.len() - 1); &mut self.lines[at] }
     fn start(&mut self, you: &str, car: bool) -> u64 {
         let id = self.next; self.next += 1;
-        self.lines.push(Line { id, you: you.into(), answer: String::new(), by: "phone".into(), name: String::new(), car, busy: true });
+        self.lines.push(Line { id, you: you.into(), heard: String::new(), answer: String::new(), by: "phone".into(), name: String::new(), car, busy: true });
         if self.lines.len() > 200 { let l = self.lines.remove(0); self.open.remove(&l.id); }
         id
     }
@@ -189,10 +196,12 @@ impl Core {
     }
 
     fn heard(&mut self, q: &Value) -> Value {
-        let (text, now) = (q["text"].as_str().unwrap_or("").trim().to_string(), q["now"].as_u64().unwrap_or(0));
+        let (heard, now) = (q["text"].as_str().unwrap_or("").trim().to_string(), q["now"].as_u64().unwrap_or(0));
+        let text = if q["spoken"] == true { fixes::apply(&self.set.fixes, &heard) } else { heard.clone() };
         let said = words(&text);
         if said.is_empty() { return json!({ "do": "nothing" }) }
         let id = self.start(&text, q["car"] == true && self.set.car_mark);
+        if q["spoken"] == true { self.line(id).heard = heard }
         let apps = self.connected();
         let theirs = suite::best(&apps, &said);
         let mut own: Option<(&str, BTreeMap<String, String>, i32)> = None;

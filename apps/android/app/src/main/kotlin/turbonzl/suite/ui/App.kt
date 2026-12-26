@@ -125,12 +125,12 @@ private fun Talk(room: PaddingValues) {
 private val CAR = Color(0xFF1B5FA8)
 
 @Composable
-private fun Said(text: String, ink: Color, car: Boolean) {
+private fun Said(text: String, ink: Color, car: Boolean, press: (() -> Unit)? = null) {
     val p = LocalPalette.current
     val l = LocalLook.current
     val fill = if (car) CAR else if (l.expressive) p.ex.pc else p.accent.copy(alpha = if (p.dark) 0.30f else 0.20f)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Row(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(minOf(l.card, 22.dp))).background(fill).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(minOf(l.card, 22.dp))).background(fill).then(if (press != null) Modifier.clickable(onClickLabel = "Put this right", onClick = press) else Modifier).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (car) Glyph(R.drawable.ic_car, "Asked in the car", Modifier.size(17.dp), Color.White)
             Text(text, color = if (car) Color.White else ink, style = MaterialTheme.typography.bodyLarge)
         }
@@ -142,7 +142,14 @@ private fun Line(i: JSONObject) {
     val p = LocalPalette.current
     val by = i.optString("by")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        i.text("you")?.let { Said(it, p.fg, i.optBoolean("car")) }
+        var fixing by remember { mutableStateOf(false) }
+        i.text("you")?.let { you ->
+            Said(you, p.fg, i.optBoolean("car")) { fixing = true }
+            if (fixing) {
+                var text by remember { mutableStateOf(you) }
+                Ask({ fixing = false }, "What did you say?", confirm = { KButton("Do this", strong = true, enabled = text.isNotBlank()) { fixing = false; Assistant.fix(i.optLong("id"), text.trim()) } }) { KField(text, { text = it }, "Your words", single = false) }
+            }
+        }
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // who answered, beside the answer and never over it
             Box(Modifier.padding(top = 6.dp).size(30.dp).clip(CircleShape).background(p.fg.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {

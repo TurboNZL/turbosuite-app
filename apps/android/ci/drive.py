@@ -60,6 +60,16 @@ sh("input keyevent HOME"); time.sleep(1); sh(f"am start -W -n {APP}/turbonzl.sui
 find("Found: Sky Tower, Auckland", tries=14, scroll=True); print("ok  the old home address"); shot("03-moved-in")
 press("Start", scroll=True); find("Hey Turbo", tries=20); time.sleep(3); shot("04-talk")
 assert "ListenService" in sh(f"dumpsys activity services {APP}"), "it is not listening for the wake word"; print("ok  listening in the background")
+def sees(what, tries=30):
+    for _ in range(tries):
+        log = subprocess.run(["adb", "logcat", "-d", "-s", "TurboSuite"], capture_output=True, text=True).stdout
+        m = re.search(what, log)
+        if m: return m
+        crash(what); time.sleep(1)
+    shot("missing"); sys.exit(f"not in the log: {what}\n{log[-3000:]}")
+# a New Zealand voice says it: the wake word, then the sentence in the same breath, read by both models
+subprocess.run(["adb", "shell", f"run-as {APP} sh -c 'cat > files/test.tmp && mv files/test.tmp files/test.pcm'"], input=open("apps/android/ci/hey-turbo.pcm", "rb").read(), check=True)
+m = sees(r'heard "(.*)", read again as "(.*)" in (\d+) ms'); print("ok  it woke up and heard", m.groups()); find("It's ", tries=20); shot("05-heard")
 ask("what time is it", "It's ")
 ask("set a timer for fifteen seconds", "Timer set for 15 seconds")
 ask("why is the sky blue", "Gemini did not answer"); find("does not accept the key"); print("ok  the old Gemini key was used")

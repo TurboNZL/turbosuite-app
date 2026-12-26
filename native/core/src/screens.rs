@@ -31,8 +31,10 @@ fn language(c: &Core) -> Vec<Value> {
     }).collect();
     let mut rows = vec![json!({ "kind": "pick", "id": "do:language", "label": "Language", "value": c.set.language, "options": options })];
     if let Some(p) = progress(c, "language") { rows.push(p) }
-    if !fact(c, "speech_ready") {
-        rows.push(note(format!("TurboSuite listens on the phone itself. That needs a download of about {} MB, once.", if c.set.large { c.pack.large.as_ref() } else { None }.unwrap_or(&c.pack.speech).mb)));
+    let better = c.better().filter(|_| !fact(c, "better_ready"));
+    if !fact(c, "speech_ready") || better.is_some() {
+        let mb = better.map_or(0, |b| b.mb) + if fact(c, "speech_ready") { 0 } else { c.pack.speech.mb };
+        rows.push(note(format!("TurboSuite listens on the phone itself. That needs a download of about {mb} MB, once.")));
         match progress(c, "speech") { Some(p) => { if c.facts["busy"]["id"] != "speech" { rows.push(button("Try again", "speech", true)) } rows.push(p) } None => rows.push(button("Download", "speech", true)) }
     }
     if c.set.language != "en" { rows.push(note("The apps' own commands are in English for now. In this language Gemini passes them on.")) }
@@ -150,10 +152,18 @@ pub fn screen(c: &Core, id: &str) -> Value {
             link("permissions", "shield", "Permissions", if fact(c, "mic") && fact(c, "overlay") { "All set" } else { "Something is missing" }), link("about", "info", "About", update(c, suite::SELF).map_or("Version, updates, licences".into(), |r| format!("Update to {}", r.version)))])]),
         "voice" => {
             let mut l = language(c);
-            if c.pack.large.is_some() { l.push(toggle("large", "Better recognition", s.large, "A larger download that makes fewer mistakes and uses more memory.")) }
+            if !c.pack.better.is_empty() {
+                let mut o = vec![json!({ "id": "", "label": "Quick" })];
+                o.extend(c.pack.better.iter().map(|b| json!({ "id": b.id, "label": format!("{} · {} MB", if b.id == "best" { "Best" } else { "Good" }, b.mb) })));
+                l.push(json!({ "kind": "pick", "id": "better", "label": "Understanding", "value": s.better, "options": o }));
+                l.push(note("Good and Best read each sentence a second time with a stronger model, still on the phone. With an accent they make far fewer mistakes. Best needs a phone with memory to spare and answers a little later."));
+            }
+            let mut learned = vec![note("Did it hear you wrong? Tap your words in the conversation and put them right: it does what you meant, and remembers.")];
+            learned.extend(s.fixes.iter().enumerate().rev().map(|(i, f)| button(format!("Forget \"{}\" is \"{}\"", f.heard, f.meant), format!("unlearn:{i}"), false)));
             page("Listening", vec![
                 section("Wake word", vec![toggle("wake", &format!("Listen for \"{}\"", spoken(&c.pack.wake.phrase)), s.wake, "Everything is heard on the phone itself. A notification shows while it listens."), note("Android only lets this start while TurboSuite is on the screen: open the app once after restarting the phone.")]),
                 section("Language", l),
+                section("What it learned from you", learned),
                 section("Microphone", vec![json!({ "kind": "level", "id": "gain", "label": "Boost", "value": s.gain, "from": 1.0, "to": 8.0, "steps": 14, "text": format!("{}×", (s.gain * 10.0).round() / 10.0) }), toggle("duck", "Turn music down while it listens and talks", s.duck, "")])])
         }
         "gemini" => page("Gemini", vec![section("Key", gemini(c)), section("Your apps", vec![toggle("gemini_apps", "Let Gemini use connected apps", s.gemini_apps, "It can add a task or play a song when you ask in your own words. It can never have your notes or tasks read out."), note("Whether it may look into an app is set for each app, on the app's own page.")]), section("Conversation", vec![note("Gemini remembers the last few questions for ten minutes."), button("Forget them now", "clear", false)])]),
@@ -166,7 +176,7 @@ pub fn screen(c: &Core, id: &str) -> Value {
             if let Some(u) = update(c, suite::SELF) { r.push(button(format!("Update to {}", u.version), "install:suite", true)) }
             r.push(button("Check for updates", "check", false));
             for id in ["check", "install:suite"] { if let Some(p) = progress(c, id) { r.push(p) } }
-            page("About", vec![section("TurboSuite", r), section("Made with", vec![note("Vosk speech recognition (Apache 2.0). Backdrop (Apache 2.0). Liquid glass menus (MIT). Lucide icons (ISC). Geist and Albert Sans (OFL)."), note("TurboSuite is licensed under the PolyForm Noncommercial License 1.0.0.")])])
+            page("About", vec![section("TurboSuite", r), section("Made with", vec![note("Speech recognition: Vosk and sherpa-onnx (Apache 2.0), and the Parakeet models by NVIDIA and Suno.ai (CC BY 4.0), converted to ONNX. Backdrop (Apache 2.0). Liquid glass menus (MIT). Lucide icons (ISC). Geist and Albert Sans (OFL)."), note("TurboSuite is licensed under the PolyForm Noncommercial License 1.0.0.")])])
         }
         _ => page("", vec![]),
     }
