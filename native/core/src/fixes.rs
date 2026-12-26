@@ -44,8 +44,10 @@ pub fn unwake(text: &str, phrase: &str) -> String {
     let (w, p) = (words(text), words(phrase));
     let (Some(last), first) = (p.last(), p.first()) else { return text.into() };
     let drop = (0..w.len().min(4)).find_map(|i| {
-        if apart(&w[i], last) <= 2 { return Some(i + 1) }
-        (w.get(i + 1).is_some_and(|n| apart(&format!("{}{n}", w[i]), last) <= 1)).then_some(i + 2)
+        let one = apart(&w[i], last);
+        // in two pieces ("tur bo") goes before a poor match of the first piece alone
+        if one > 1 && w.get(i + 1).is_some_and(|n| apart(&format!("{}{n}", w[i]), last) <= 1) { return Some(i + 2) }
+        (one <= 2).then_some(i + 1)
     }).or_else(|| (p.len() > 1 && w.first() == first).then_some(2));
     let Some(mut n) = drop else { return text.into() };
     // the same number of words off the text as it was written, to keep its capitals and marks
