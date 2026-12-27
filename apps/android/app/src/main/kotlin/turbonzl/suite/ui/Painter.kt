@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -81,6 +82,7 @@ private fun ColumnScope.Part(r: JSONObject, window: MainActivity, palettes: List
             val own = r.text("package")?.let { rememberAppIcon(it) }
             if (own != null) Image(own, null, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))) else Glyph(appIcon(r.optString("icon")), null, Modifier.size(24.dp), p.accent)
             Column(Modifier.weight(1f)) { Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium); r.text("note")?.let { Small(it) } }
+            r.text("badge")?.let { Text(it, Modifier.clip(RoundedCornerShape(100.dp)).background(p.accent).padding(horizontal = 9.dp, vertical = 3.dp), color = p.accentInk, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold) }
             Glyph(R.drawable.ic_chevron_right, null, Modifier.size(18.dp), p.muted)
         }
         "look" -> AppearancePanel(r.optString("style"), r.optString("palette"), r.optBoolean("follow"), palettes, PreviewWords("Ask or tell it something", "Talk", "TurboSuite", listOf("Play Like That" to "Playing Like That", "Add milk to my tasks" to "Added milk"), listOf("Connect", "Open")), { Store.set("style", it) }, { Store.set("palette", it) }, { Store.set("follow", it) })

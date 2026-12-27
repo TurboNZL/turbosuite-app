@@ -71,6 +71,11 @@ def sees(what, tries=30):
 subprocess.run(["adb", "shell", f"run-as {APP} sh -c 'cat > files/test.tmp && mv files/test.tmp files/test.pcm'"], input=open("apps/android/ci/hey-turbo.pcm", "rb").read(), check=True)
 m = sees(r'heard "(.*)", read again as "(.*)" in (\d+) ms'); print("ok  it woke up and heard", m.groups()); find("It's ", tries=20); shot("05-heard")
 ask("what time is it", "It's ")
+for _ in range(4): ask("what day is it", "It's ")
+# with the keyboard up, the newest answer has to be above the field
+tap(find("Ask or tell it something")); time.sleep(2); shot("05-keyboard")
+seen = nodes(); low = max(box(n)[3] for n in seen if (n.get("text") or "").startswith("It's ")); field = min(box(n)[1] for n in seen if "Ask or tell it something" in (n.get("content-desc") or ""))
+assert low <= field, f"the newest answer ends at {low}, the field begins at {field}"; print("ok  the newest answer stays in sight above the keyboard"); sh("input keyevent BACK")
 ask("set a timer for fifteen seconds", "Timer set for 15 seconds")
 ask("why is the sky blue", "Gemini did not answer"); find("does not accept the key"); print("ok  the old Gemini key was used")
 find("Your timer is done", tries=20); print("ok  the timer rang"); shot("05-answers")

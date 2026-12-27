@@ -1,6 +1,6 @@
 {
-  "engine": { "repo": "TurboNZL/turboengine", "ref": "0c255bf" },
-  "modules": ["compose-kit", "release-pipeline"],
+  "engine": { "repo": "TurboNZL/turboengine", "ref": "cf4703d" },
+  "modules": ["compose-kit", "logos", "release-pipeline"],
   "themes": "on",
   "moved": {},
   "notes": "Android only. The kit in apps/android/kit is the engine's, unchanged: change it there. It replaced TurboDroid Auto (a GPL fork of Dicio): nothing of that fork may be copied into here."

@@ -112,6 +112,20 @@ fn call(c: &str) -> Value { json!({ "candidates": [{ "content": { "role": "model
     let a = p.say("hm play something"); p.set("connect:music", json!(false));
     assert_eq!(p.ask("gemini", json!({ "id": a["id"], "status": 200, "body": call("music/play_query") }))["do"], "say");
 }
+#[test] fn gemini_helps_when_an_app_finds_nothing() {
+    let mut p = Phone::new("helps"); p.all(); p.set("gemini_key", json!("k"));
+    let ask = |p: &mut Phone| { let a = p.say("play a recommendation"); assert_eq!(a["command"], "play_query"); p.ask("ran", json!({ "id": a["id"], "ok": false, "say": "I could not find it", "now": 1000 })) };
+    let a = ask(&mut p); assert_eq!((&a["do"], &a["body"]["contents"][0]["parts"][0]["text"]), (&json!("gemini"), &json!("play a recommendation")));
+    let r = p.ask("gemini", json!({ "id": a["id"], "status": 200, "body": call("music/play_query"), "now": 1001 })); assert_eq!(r["do"], "run");
+    // it only gets one go
+    assert_eq!(p.ask("ran", json!({ "id": r["id"], "ok": false, "say": "Not that either", "now": 1002 }))["say"], "Not that either");
+    // Gemini cannot help: what the app said stands
+    let a = ask(&mut p); assert_eq!(p.ask("gemini", json!({ "id": a["id"], "status": 403, "body": {} }))["say"], "I could not find it");
+    p.set("gemini_apps", json!(false)); assert_eq!(ask(&mut p)["say"], "I could not find it");
+    // a plain command that failed says so
+    let mut q = Phone::new("helps2"); q.all(); q.set("gemini_key", json!("k"));
+    let a = q.say("pause"); assert_eq!(q.ask("ran", json!({ "id": a["id"], "ok": false, "say": "Nothing plays" }))["say"], "Nothing plays");
+}
 #[test] fn gemini_tries_the_next_model() {
     let mut p = Phone::new("models"); p.set("gemini_key", json!("k"));
     let a = p.say("why is the sky blue"); let first = a["model"].clone();
@@ -153,5 +167,7 @@ fn call(c: &str) -> Value { json!({ "candidates": [{ "content": { "role": "model
         }
     }
     assert!(seen > 14);
+    assert_eq!(p.ask("state", json!({}))["updates"], 1);
+    assert_eq!(p.ask("screen", json!({ "id": "apps" })).to_string().matches("\"badge\"").count(), 1);
     assert!(p.ask("screen", json!({ "id": "app:keep" })).to_string().contains("Update to 2026.12.2"));
 }

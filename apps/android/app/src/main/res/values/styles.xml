@@ -1,5 +1,4 @@
 <resources>
-    <color name="ic_launcher_background">#101014</color>
     <style name="Theme.Suite" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ic_launcher_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

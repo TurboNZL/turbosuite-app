@@ -50,9 +50,9 @@ object Assistant {
 
     private fun say(text: String, spoken: Boolean) {
         Store.refresh()
-        if (!spoken) { Mouth.release(); return }
-        // a question back is answered without the wake word
-        Mouth.say(text) { if (text.trimEnd().endsWith("?")) Ear.listen() }
+        if (!spoken && !Store.state.optBoolean("speak_typed")) { Mouth.release(); return }
+        // a question back is answered without the wake word, unless it was typed
+        Mouth.say(text) { if (spoken && text.trimEnd().endsWith("?")) Ear.listen() }
     }
 
     private fun gemini(a: JSONObject): Pair<Int, JSONObject> = try {

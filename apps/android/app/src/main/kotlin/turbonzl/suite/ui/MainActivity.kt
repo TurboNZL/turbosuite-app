@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // coming back from Android's settings, or with an app installed since
-        Suite.work.launch { Phone.look(); ListenService.match() }
+        Suite.work.launch { Phone.look(); ListenService.match(); Updates.quietly() }
     }
     override fun onStop() { super.onStop(); showing = false }
 }

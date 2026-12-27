@@ -99,8 +99,11 @@ object Speech {
 
 /** The newest versions of the suite's apps, from their releases on GitHub. */
 object Updates {
-    fun check() = Downloads.start("check") {
-        Phone.look()
+    private var last = 0L
+    /** By itself when the app is opened, at most every six hours and without a word when it fails: it is only for the badges. */
+    fun quietly() { val now = android.os.SystemClock.elapsedRealtime(); if (last != 0L && now - last < 6 * 3600_000L) return; last = now; Suite.work.launch { runCatching { ask() }; Store.refresh() } }
+    fun check() = Downloads.start("check") { Phone.look(); ask() }
+    private fun ask() {
         var first: Exception? = null; var any = false
         for (r in Core.list("repos").each { it }) try {
             val j = JSONObject(Downloads.text("https://api.github.com/repos/TurboNZL/${r.getString("repo")}/releases/latest"))

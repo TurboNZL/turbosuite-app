@@ -48,7 +48,6 @@ import turbonzl.kit.*
 import turbonzl.suite.*
 import turbonzl.suite.R
 
-private val DOCK = listOf(DockItem(R.drawable.ic_message_circle, "Talk"), DockItem(R.drawable.ic_layout_grid, "Apps"), DockItem(R.drawable.ic_settings, "Settings"))
 private val ROOTS = listOf("talk", "apps", "settings")
 
 @Composable
@@ -66,6 +65,7 @@ fun App(window: MainActivity) {
         // the pages opened from Apps and Settings, each with its own way back
         val open = rememberSaveable(saver = listSaver({ it.toList() }, { mutableStateListOf(*it.toTypedArray()) })) { mutableStateListOf<String>() }
         val welcomed = s.optBoolean("welcomed")
+        val dock = remember(s.optInt("updates"), s.optBoolean("own_update")) { listOf(DockItem(R.drawable.ic_message_circle, "Talk"), DockItem(R.drawable.ic_layout_grid, "Apps", s.optInt("updates")), DockItem(R.drawable.ic_settings, "Settings", if (s.optBoolean("own_update")) 1 else 0)) }
         val page = if (!welcomed) "welcome" else open.lastOrNull() ?: ROOTS[at]
         val attached = !look.glass && !look.grouped
         val typing = WindowInsets.isImeVisible
@@ -93,7 +93,7 @@ fun App(window: MainActivity) {
                 LaunchedEffect(message) { if (message != null) { delay(5000); Store.notice = null } }
                 Box(Modifier.padding(horizontal = if (attached) 8.dp else 0.dp)) { Notice(message, behind, "", null) { Store.notice = null } }
                 if (page == "talk") Box(Modifier.padding(horizontal = if (attached) 8.dp else 0.dp)) { AskBar(behind) }
-                if (welcomed && !typing) Dock(DOCK, at, behind) { if (it == at) open.clear() else { open.clear(); at = it } }
+                if (welcomed && !typing) Dock(dock, at, behind) { if (it == at) open.clear() else { open.clear(); at = it } }
             }
             LayerHost(layers, behind)
             MenuHost(menus, behind)
@@ -107,18 +107,19 @@ private fun Talk(room: PaddingValues) {
     val p = LocalPalette.current
     val lines = Store.chat.each { it }
     val state = rememberLazyListState()
-    LaunchedEffect(lines.size, lines.lastOrNull()?.optBoolean("busy"), Ear.partly.isNotEmpty()) { if (lines.isNotEmpty()) state.animateScrollToItem(lines.size + 1) }
-    LazyColumn(Modifier.fillMaxSize(), state, room, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item("head") { Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("TurboSuite", Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.headlineMedium)
-            if (lines.isNotEmpty()) IconKey(R.drawable.ic_trash_2, "Clear the conversation", bare = true) { does("clear", null) }
-        } }
+    LaunchedEffect(lines.size, lines.lastOrNull()?.optBoolean("busy"), Ear.partly.isNotEmpty()) { state.animateScrollToItem(0) }
+    // built from the lower end up, so that the newest line stays above the field when the keyboard comes; few lines still begin at the top
+    LazyColumn(Modifier.fillMaxSize(), state, room, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Top)) {
+        if (Ear.partly.isNotEmpty()) item("now") { Said(Ear.partly, p.fg.copy(alpha = 0.6f), false) }
+        items(lines.asReversed(), key = { it.optLong("id") }) { Line(it) }
         if (lines.isEmpty()) item("blank") {
             val wake = Store.state.optString("wake_phrase").split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
             Blank(R.drawable.ic_mic, if (Store.state.optBoolean("wake")) "Say \"$wake\", or tap the microphone" else "Tap the microphone, or type")
         }
-        items(lines, key = { it.optLong("id") }) { Line(it) }
-        item("now") { AnimatedVisibility(Ear.partly.isNotEmpty()) { Said(Ear.partly, p.fg.copy(alpha = 0.6f), false) } }
+        item("head") { Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("TurboSuite", Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.headlineMedium)
+            if (lines.isNotEmpty()) IconKey(R.drawable.ic_trash_2, "Clear the conversation", bare = true) { does("clear", null) }
+        } }
     }
 }
 
@@ -173,16 +174,16 @@ private fun AskBar(behind: LayerBackdrop) {
     val listening = Ear.doing == Ear.Doing.LISTENING || Ear.doing == Ear.Doing.STARTING && !Store.state.optBoolean("wake")
     fun send() { if (text.isNotBlank()) { Assistant.hear(text, false); text = ""; keyboard?.hide() } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val beat by rememberInfiniteTransition(label = "mic").animateFloat(1f, 1.10f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "beat")
+        Box(Modifier.graphicsLayer { val k = if (listening) beat else 1f; scaleX = k; scaleY = k }.size(52.dp).clip(CircleShape).background(if (listening) p.bad else p.accent).clickable(onClickLabel = null) { if (listening) Ear.cancel() else Ear.listen() }.semantics { contentDescription = if (listening) "Stop listening" else "Talk" }, contentAlignment = Alignment.Center) {
+            Glyph(if (listening) R.drawable.ic_square else R.drawable.ic_mic, null, Modifier.size(if (listening) 18.dp else 24.dp), p.accentInk)
+        }
         val shape = RoundedCornerShape(if (l.glass || l.expressive) 26.dp else minOf(l.control, 26.dp))
         Row(Modifier.weight(1f).heightIn(min = 52.dp).bar(behind, shape).padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(text, { text = it }, Modifier.weight(1f).padding(vertical = 14.dp).semantics { contentDescription = "Ask or tell it something" }, textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.fg), cursorBrush = SolidColor(p.accent), maxLines = 4,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }),
                 decorationBox = { f -> Box { if (text.isEmpty()) Text(if (listening) "Listening…" else "Ask or tell it something", color = p.muted, style = MaterialTheme.typography.bodyLarge, maxLines = 1); f() } })
             if (text.isNotBlank()) IconKey(R.drawable.ic_arrow_up, "Send", size = 40.dp, on = true) { send() }
-        }
-        val beat by rememberInfiniteTransition(label = "mic").animateFloat(1f, 1.10f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "beat")
-        Box(Modifier.graphicsLayer { val k = if (listening) beat else 1f; scaleX = k; scaleY = k }.size(52.dp).clip(CircleShape).background(if (listening) p.bad else p.accent).clickable(onClickLabel = null) { if (listening) Ear.cancel() else Ear.listen() }.semantics { contentDescription = if (listening) "Stop listening" else "Talk" }, contentAlignment = Alignment.Center) {
-            Glyph(if (listening) R.drawable.ic_square else R.drawable.ic_mic, null, Modifier.size(if (listening) 18.dp else 24.dp), p.accentInk)
         }
     }
 }

@@ -67,18 +67,14 @@ fn app_row(c: &Core, id: &str) -> Value {
     let about = suite::known(id).map_or("", |k| k.about);
     let state = match here {
         None => "Not installed".to_string(),
-        Some(h) if update(c, id).is_some() => format!("{} · update ready", h.version),
         Some(_) if c.allowed(id).connected => "Connected".into(),
         Some(h) if h.commands.is_empty() => format!("Installed · {}", h.version),
         Some(_) => "Can be connected".into(),
     };
     let mut l = link(format!("app:{id}"), id, &c.name(id), if about.is_empty() { state.clone() } else { format!("{about} · {state}") });
     l["package"] = json!(here.map(|h| &h.package));
+    if c.update(id).is_some() { l["badge"] = json!("Update") }
     l
-}
-fn update<'a>(c: &'a Core, id: &str) -> Option<&'a suite::Release> {
-    let here = if id == suite::SELF { c.facts["version"].as_str()? } else { &c.here.iter().find(|(i, _)| i == id)?.1.version };
-    c.releases.get(id).filter(|r| suite::newer(&r.version, here))
 }
 
 fn app(c: &Core, id: &str) -> Value {
@@ -90,7 +86,7 @@ fn app(c: &Core, id: &str) -> Value {
     match here {
         Some(h) => {
             top.push(note(format!("Version {}", h.version)));
-            match update(c, id) { Some(r) => top.push(button(format!("Update to {}", r.version), format!("install:{id}"), true)), None => if c.releases.contains_key(id) { top.push(note("This is the newest version.")) } }
+            match c.update(id) { Some(r) => top.push(button(format!("Update to {}", r.version), format!("install:{id}"), true)), None => if c.releases.contains_key(id) { top.push(note("This is the newest version.")) } }
             top.push(button("Open", format!("open:{}", h.package), false));
         }
         None => { top.push(button(format!("Install {name}"), format!("install:{id}"), true)); top.push(note("It comes from the TurboSuite's own releases on GitHub. Android asks you before it installs anything.")) }
@@ -149,7 +145,7 @@ pub fn screen(c: &Core, id: &str) -> Value {
         "settings" => page("Settings", vec![section("", vec![
             link("voice", "mic", "Listening", "Wake word, language, microphone"), link("gemini", "sparkles", "Gemini", if s.gemini_key.is_empty() { "Off" } else { "Its key and what it may do" }),
             link("places", "house", "Places", "Your home address"), link("car", "car", "In the car", "Android Auto"), link("look", "palette", "Look", "Style and colours"),
-            link("permissions", "shield", "Permissions", if fact(c, "mic") && fact(c, "overlay") { "All set" } else { "Something is missing" }), link("about", "info", "About", update(c, suite::SELF).map_or("Version, updates, licences".into(), |r| format!("Update to {}", r.version)))])]),
+            link("permissions", "shield", "Permissions", if fact(c, "mic") && fact(c, "overlay") { "All set" } else { "Something is missing" }), link("about", "info", "About", c.update(suite::SELF).map_or("Version, updates, licences".into(), |r| format!("Update to {}", r.version)))].into_iter().map(|mut l| { if l["id"] == "about" && c.update(suite::SELF).is_some() { l["badge"] = json!("Update") } l }).collect())]),
         "voice" => {
             let mut l = language(c);
             if !c.pack.better.is_empty() {
@@ -164,7 +160,8 @@ pub fn screen(c: &Core, id: &str) -> Value {
                 section("Wake word", vec![toggle("wake", &format!("Listen for \"{}\"", spoken(&c.pack.wake.phrase)), s.wake, "Everything is heard on the phone itself. A notification shows while it listens."), note("Android only lets this start while TurboSuite is on the screen: open the app once after restarting the phone.")]),
                 section("Language", l),
                 section("What it learned from you", learned),
-                section("Microphone", vec![json!({ "kind": "level", "id": "gain", "label": "Boost", "value": s.gain, "from": 1.0, "to": 8.0, "steps": 14, "text": format!("{}×", (s.gain * 10.0).round() / 10.0) }), toggle("duck", "Turn music down while it listens and talks", s.duck, "")])])
+                section("Microphone", vec![json!({ "kind": "level", "id": "gain", "label": "Boost", "value": s.gain, "from": 1.0, "to": 8.0, "steps": 14, "text": format!("{}×", (s.gain * 10.0).round() / 10.0) }), toggle("duck", "Turn music down while it listens and talks", s.duck, "")]),
+                section("Answers", vec![toggle("speak_typed", "Read answers aloud when I type", s.speak_typed, "What you ask by voice is always answered aloud.")])])
         }
         "gemini" => page("Gemini", vec![section("Key", gemini(c)), section("Your apps", vec![toggle("gemini_apps", "Let Gemini use connected apps", s.gemini_apps, "It can add a task or play a song when you ask in your own words. It can never have your notes or tasks read out."), note("Whether it may look into an app is set for each app, on the app's own page.")]), section("Conversation", vec![note("Gemini remembers the last few questions for ten minutes."), button("Forget them now", "clear", false)])]),
         "places" => page("Places", vec![section("Home", home(c))]),
@@ -173,7 +170,7 @@ pub fn screen(c: &Core, id: &str) -> Value {
         "permissions" => page("Permissions", vec![section("", permissions(c, true))]),
         "about" => {
             let mut r = vec![note(format!("Version {}", c.facts["version"].as_str().unwrap_or("?")))];
-            if let Some(u) = update(c, suite::SELF) { r.push(button(format!("Update to {}", u.version), "install:suite", true)) }
+            if let Some(u) = c.update(suite::SELF) { r.push(button(format!("Update to {}", u.version), "install:suite", true)) }
             r.push(button("Check for updates", "check", false));
             for id in ["check", "install:suite"] { if let Some(p) = progress(c, id) { r.push(p) } }
             page("About", vec![section("TurboSuite", r), section("Made with", vec![note("Speech recognition: Vosk and sherpa-onnx (Apache 2.0), and the Parakeet models by NVIDIA and Suno.ai (CC BY 4.0), converted to ONNX. Backdrop (Apache 2.0). Liquid glass menus (MIT). Lucide icons (ISC). Geist and Albert Sans (OFL)."), note("TurboSuite is licensed under the PolyForm Noncommercial License 1.0.0.")])])

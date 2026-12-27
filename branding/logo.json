@@ -1,0 +1,6 @@
+{
+  "name": "TurboSuite",
+  "emblem": null,
+  "emblemColor": null,
+  "out": { "svg": "branding/icon.svg", "mono": "branding/icon-mono.svg", "android": { "res": "apps/android/app/src/main/res", "stat": "ic_stat_turbosuite" } }
+}

@@ -21,7 +21,7 @@ pub struct Settings {
     pub style: String, pub palette: String, pub follow: bool,
     pub language: String, /** "", "good" or "best" */ pub better: String,
     pub fixes: Vec<Fix>,
-    pub wake: bool, pub duck: bool, pub gain: f64,
+    pub wake: bool, pub duck: bool, /** answers to what was typed are read aloud too */ pub speak_typed: bool, pub gain: f64,
     pub gemini_key: String, pub gemini_apps: bool,
     pub home: Option<Home>,
     pub car_mark: bool,
@@ -30,7 +30,7 @@ pub struct Settings {
     pub timers: Vec<u64>,
 }
 impl Default for Settings {
-    fn default() -> Self { Settings { welcomed: false, style: "liquid".into(), palette: "red".into(), follow: true, language: "en".into(), better: "good".into(), fixes: vec![], wake: true, duck: true, gain: 1.0, gemini_key: String::new(), gemini_apps: true, home: None, car_mark: true, apps: BTreeMap::new(), timers: vec![] } }
+    fn default() -> Self { Settings { welcomed: false, style: "liquid".into(), palette: "red".into(), follow: true, language: "en".into(), better: "good".into(), fixes: vec![], wake: true, duck: true, speak_typed: false, gain: 1.0, gemini_key: String::new(), gemini_apps: true, home: None, car_mark: true, apps: BTreeMap::new(), timers: vec![] } }
 }
 
 /// One thing said and what came of it.
@@ -81,6 +81,11 @@ impl Core {
         std::fs::write(&new, serde_json::to_vec_pretty(&self.set).unwrap()).and_then(|_| std::fs::rename(new, old)).map_err(|e| e.to_string())
     }
     pub fn allowed(&self, id: &str) -> Allowed { self.set.apps.get(id).cloned().unwrap_or_default() }
+    /// The newer version of an app that is here, when there is one. `suite` is this app itself.
+    pub fn update(&self, id: &str) -> Option<&Release> {
+        let here = if id == suite::SELF { self.facts["version"].as_str()? } else { &self.here.iter().find(|(i, _)| i == id)?.1.version };
+        self.releases.get(id).filter(|r| suite::newer(&r.version, here))
+    }
     pub fn better(&self) -> Option<&crate::pack::Model> { self.pack.better.iter().find(|b| b.id == self.set.better) }
     fn connected(&self) -> Vec<(String, Here)> { self.here.iter().filter(|(id, _)| self.allowed(id).connected).cloned().collect() }
     pub fn name(&self, id: &str) -> String { suite::known(id).map(|k| k.name.to_string()).or_else(|| self.here.iter().find(|(i, _)| i == id).map(|(_, h)| h.name.clone())).unwrap_or_else(|| id.into()) }
@@ -127,7 +132,7 @@ impl Core {
         let mut wake = vec![self.pack.wake.phrase.clone()];
         wake.extend(self.pack.wake.decoys.iter().cloned());
         wake.push("[unk]".into());
-        json!({ "welcomed": s.welcomed, "style": s.style, "palette": s.palette, "follow": s.follow, "language": s.language, "locale": self.pack.locale, "wake": s.wake, "duck": s.duck, "gain": s.gain, "car_mark": s.car_mark, "timers": s.timers,
+        json!({ "welcomed": s.welcomed, "style": s.style, "palette": s.palette, "follow": s.follow, "language": s.language, "locale": self.pack.locale, "wake": s.wake, "duck": s.duck, "speak_typed": s.speak_typed, "updates": self.here.iter().filter(|(id, _)| self.update(id).is_some()).count(), "own_update": self.update(suite::SELF).is_some(), "gain": s.gain, "car_mark": s.car_mark, "timers": s.timers,
             "speech": self.pack.speech.url, "better": better.map_or("", |b| &b.url), "better_sha256": better.map_or("", |b| &b.sha256), "wake_phrase": self.pack.wake.phrase, "wake_words": wake, "gemini": !s.gemini_key.is_empty(),
             "share": self.here.iter().filter(|(id, _)| { let a = self.allowed(id); a.connected && a.share }).map(|(id, h)| json!({ "id": id, "package": h.package })).collect::<Vec<_>>(),
             "music": self.connected().iter().find(|(id, _)| id == "music").map(|(_, h)| h.package.clone()) })
@@ -148,7 +153,7 @@ impl Core {
         let app = |s: &mut Settings, id: &str, f: &dyn Fn(&mut Allowed)| f(s.apps.entry(id.into()).or_default());
         match (id, b, t) {
             ("welcomed", Some(b), _) => s.welcomed = b,
-            ("follow", Some(b), _) => s.follow = b, ("wake", Some(b), _) => s.wake = b, ("duck", Some(b), _) => s.duck = b,
+            ("follow", Some(b), _) => s.follow = b, ("wake", Some(b), _) => s.wake = b, ("duck", Some(b), _) => s.duck = b, ("speak_typed", Some(b), _) => s.speak_typed = b,
             ("gemini_apps", Some(b), _) => s.gemini_apps = b, ("car_mark", Some(b), _) => s.car_mark = b,
             ("style", _, Some(t)) => s.style = t, ("palette", _, Some(t)) => s.palette = t,
             ("gemini_key", _, Some(t)) => s.gemini_key = t, ("better", _, Some(t)) => s.better = t,
@@ -283,7 +288,9 @@ impl Core {
         let Some(package) = self.here.iter().find(|(i, _)| *i == app).map(|(_, h)| h.package.clone()) else { return self.finish(id, "phone", String::new()) };
         let name = self.name(&app);
         let l = self.line(id); l.by = app.clone(); l.name = name;
-        self.open.insert(id, Open { question: question.into(), model: 0, tried: 0, plain: false, call, app, private, then: String::new() });
+        // with free words in it ("play …") the sentence can have meant something else: remembered in `then`, see `ran`
+        let loose = free.as_object().is_some_and(|f| !f.is_empty());
+        self.open.insert(id, Open { question: question.into(), model: 0, tried: 0, plain: false, call, app, private, then: if loose { "loose".into() } else { String::new() } });
         json!({ "id": id, "do": "run", "package": package, "command": command, "captures": free, "language": self.pack.code })
     }
 
@@ -298,6 +305,11 @@ impl Core {
         }
         let theirs = q["say"].as_str();
         let t = match theirs { None => self.pack.say("no_answer", &[("app", &self.name(&o.app))]), Some("") => self.pack.say(if ok { "done" } else { "failed" }, &[]), Some(s) => s.chars().take(2000).collect() };
+        if !ok && theirs.is_some() && o.call.is_none() && !o.private && !o.then.is_empty() && !self.set.gemini_key.is_empty() && self.set.gemini_apps {
+            self.open.insert(id, Open { question: o.question, model: 0, tried: 1, plain: false, call: None, app: String::new(), private: false, then: t });
+            let l = self.line(id); l.by = "gemini".into(); l.name.clear();
+            return self.send(id, now, 0)
+        }
         if let (Some(call), false) = (o.call, o.private) {
             // the app's own words only go to Gemini when the user shares that app
             let outcome = match theirs { None => "the app did not answer", Some(s) if !s.is_empty() && self.allowed(&o.app).share => s, _ if ok => "done", _ => "it did not work" };
@@ -324,6 +336,8 @@ impl Core {
         let (a, content) = gemini::answer(q["status"].as_u64().unwrap_or(0) as u32, &q["body"], o.model, o.tried, o.plain);
         match a {
             Answer::Again { model, wait, plain } => { o.tried = if model == o.model { o.tried + 1 } else { 1 }; o.model = model; o.plain = plain; self.send(id, now, wait) }
+            // it was only asked because an app found nothing: then what the app said counts
+            Answer::Fail(_) if !o.then.is_empty() => { let t = o.then.clone(); self.finish(id, "phone", t) }
             Answer::Fail(why) => self.finish(id, "gemini", format!("{}: {why}", self.pack.say("no_answer", &[("app", "Gemini")]))),
             Answer::Say(t) => {
                 let asked = gemini::turn("user", json!({ "text": o.question }));
