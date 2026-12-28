@@ -30,7 +30,7 @@ jobs:
           import { writeFileSync } from 'node:fs'; import { startServer } from './native/test/server.mjs';
           const s = await startServer();
           // the first address that answers with this account's things: only used to look whether they arrived
-          let probe; for (const p of ['/api/state', '/api/items', '/api/sync', '/api/list']) { try { await s.sam('GET', p); probe = p; break; } catch { /* another */ } }
+          let probe; for (const p of ['/api/list']) { try { await s.sam('GET', p); probe = p; break; } catch { /* another */ } }
           writeFileSync('../pantry.json', JSON.stringify({ url: s.url, token: s.token, probe })); setInterval(() => {}, 1e6);
           JS
           (cd pantry && nohup node ci-server.mjs > ../server.log 2>&1 &) ; for i in $(seq 40); do [ -s pantry.json ] && break; sleep 1; done; cat server.log; grep -o '"probe":[^}]*' pantry.json
@@ -47,7 +47,8 @@ jobs:
           timeout 900 $sdk/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 /tmp/emulator.log; exit 1; }
       - name: Use both
         timeout-minutes: 15
-        run: python3 apps/android/ci/pantry.py || { adb logcat -d | grep -E 'AndroidRuntime: |FATAL|TurboSuite' | tail -60; exit 1; }
+        run: |
+          python3 apps/android/ci/pantry.py || { adb logcat -d | grep -E 'AndroidRuntime: |FATAL|TurboSuite' | tail -60; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots, retention-days: 7 }
