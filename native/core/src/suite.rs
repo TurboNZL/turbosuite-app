@@ -9,7 +9,7 @@ pub struct Known { pub id: &'static str, pub name: &'static str, pub packages: &
 pub const KNOWN: &[Known] = &[
     Known { id: "music", name: "TurboMusic", packages: &["app.turbomusic.android", "app.turbomusic.next"], repo: "turbomusic", about: "Your music library" },
     Known { id: "keep", name: "TurboKeep", packages: &["turbonzl.turbokeep.android", "app.turbokeep.android"], repo: "turbokeep", about: "Notes and tasks" },
-    Known { id: "pantry", name: "TurboPantry", packages: &["nz.turbo.turbopantry"], repo: "turbopantry", about: "Shopping lists and recipes" },
+    Known { id: "pantry", name: "TurboPantry", packages: &["nz.turbo.turbopantry", "turbonzl.turbopantry.android"], repo: "turbopantry", about: "Shopping lists and recipes" },
     Known { id: "viewer", name: "TurboViewer", packages: &["turbonzl.turboviewer.android"], repo: "turboviewer", about: "Videos, with your own statistics" },
     Known { id: "cut", name: "TurboCut", packages: &["com.turbonzl.turbocut"], repo: "turbocut", about: "Video editor" },
     Known { id: "box", name: "TurboBox", packages: &["app.turbobox"], repo: "turbobox", about: "Your web pages in one place" },

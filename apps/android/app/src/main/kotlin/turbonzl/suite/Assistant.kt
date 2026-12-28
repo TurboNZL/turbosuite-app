@@ -31,7 +31,7 @@ object Assistant {
         for (step in 0 until 12) {
             Store.refresh()
             a = when (a.optString("do")) {
-                "run" -> { val r = Phone.run(a); Core.get("ran", "id" to a.getLong("id"), "ok" to (r?.optBoolean("ok", true) ?: false), "say" to r?.optString("speech"), "now" to now()) }
+                "run" -> { val r = Phone.run(a); Core.get("ran", "id" to a.getLong("id"), "ok" to (r?.optBoolean("ok", true) ?: false), "say" to r?.optString("speech"), "final" to r?.optBoolean("final"), "now" to now()) }
                 "gemini" -> { delay(a.optLong("wait")); val (status, body) = gemini(a); Core.get("gemini", "id" to a.getLong("id"), "status" to status, "body" to body, "now" to now()) }
                 "torch" -> done(a, torch(a.getBoolean("on")))
                 "open" -> done(a, open(a.getString("package")))

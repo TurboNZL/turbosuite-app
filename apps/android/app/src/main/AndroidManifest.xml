@@ -31,6 +31,7 @@
         <package android:name="turbonzl.turbokeep.android" />
         <package android:name="app.turbokeep.android" />
         <package android:name="nz.turbo.turbopantry" />
+        <package android:name="turbonzl.turbopantry.android" />
         <package android:name="turbonzl.turboviewer.android" />
         <package android:name="com.turbonzl.turbocut" />
         <package android:name="app.turbobox" />

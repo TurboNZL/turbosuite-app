@@ -122,6 +122,10 @@ fn call(c: &str) -> Value { json!({ "candidates": [{ "content": { "role": "model
     // Gemini cannot help: what the app said stands
     let a = ask(&mut p); assert_eq!(p.ask("gemini", json!({ "id": a["id"], "status": 403, "body": {} }))["say"], "I could not find it");
     p.set("gemini_apps", json!(false)); assert_eq!(ask(&mut p)["say"], "I could not find it");
+    // an app that asks back, or has said its last word, is not talked over
+    p.set("gemini_apps", json!(true));
+    let a = p.say("play a song"); assert_eq!(p.ask("ran", json!({ "id": a["id"], "ok": false, "say": "Which one?" }))["say"], "Which one?");
+    let a = p.say("play a song"); assert_eq!(p.ask("ran", json!({ "id": a["id"], "ok": false, "final": true, "say": "The server is away" }))["say"], "The server is away");
     // a plain command that failed says so
     let mut q = Phone::new("helps2"); q.all(); q.set("gemini_key", json!("k"));
     let a = q.say("pause"); assert_eq!(q.ask("ran", json!({ "id": a["id"], "ok": false, "say": "Nothing plays" }))["say"], "Nothing plays");
@@ -170,4 +174,32 @@ fn call(c: &str) -> Value { json!({ "candidates": [{ "content": { "role": "model
     assert_eq!(p.ask("state", json!({}))["updates"], 1);
     assert_eq!(p.ask("screen", json!({ "id": "apps" })).to_string().matches("\"badge\"").count(), 1);
     assert!(p.ask("screen", json!({ "id": "app:keep" })).to_string().contains("Update to 2026.12.2"));
+}
+#[test] fn three_apps_do_not_get_in_each_others_way() {
+    let mut p = Phone::new("three");
+    let read = |f: &str| -> Value { serde_json::from_str(&std::fs::read_to_string(format!("{}/tests/{f}.json", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap() };
+    p.ask("apps", json!({ "apps": [
+        { "package": "turbonzl.turbokeep.android", "version": "1", "describe": { "commands": [{ "id": "add_item", "sentences": ["add .item. to (my|the)? (to do|todo|task|tasks|to do list|todo list|task list|list)", "remind me to .item."] }, { "id": "read_list", "sentences": ["what's on (my|the)? (to do|tasks|task list|list)"] }] } },
+        { "package": "app.turbomusic.android", "version": "1", "describe": { "commands": [{ "id": "play_query", "sentences": ["play .query."] }, { "id": "now_playing", "sentences": ["what's playing"] }] } },
+        { "package": "turbonzl.turbopantry.android", "version": "1", "describe": read("pantry") }] }));
+    for a in ["keep", "music", "pantry"] { p.set(&format!("connect:{a}"), json!(true)) }
+    p.ask("installed", json!({ "names": [["TurboPantry", "x"]] }));
+    for (said, app, command, free) in [
+        ("add two kilos of flour to the shopping list", "pantry", "add_item", "two kilos of flour"), ("put milk on the groceries", "pantry", "add_item", "milk"), ("we need more butter", "pantry", "add_item", "butter"), ("we're out of eggs", "pantry", "add_item", "eggs"), ("we've run out of rice", "pantry", "add_item", "rice"), ("we have run out of rice", "pantry", "add_item", "rice"), ("we ran out of bin bags", "pantry", "add_item", "bin bags"), ("buy toothpaste", "pantry", "add_item", "toothpaste"),
+        ("add milk to my list", "keep", "add_item", "milk"), ("add buy milk to my tasks", "keep", "add_item", "buy milk"), ("remind me to buy milk", "keep", "add_item", "buy milk"), ("what's on my list", "keep", "read_list", ""),
+        ("take milk off the shopping list", "pantry", "remove_item", "milk"), ("remove the big milk from the groceries", "pantry", "remove_item", "the big milk"), ("we don't need butter any more", "pantry", "remove_item", "butter"), ("we do not need butter", "pantry", "remove_item", "butter"),
+        ("do we have any onions", "pantry", "have_item", "onions"), ("have we got rice", "pantry", "have_item", "rice"), ("is there any cheese left", "pantry", "have_item", "cheese"), ("are there any peas in the freezer", "pantry", "have_item", "peas"), ("how much sugar do we have", "pantry", "have_item", "sugar"), ("how many eggs are left", "pantry", "have_item", "eggs"),
+        ("what's on the shopping list", "pantry", "read_list", ""), ("what do we need from the supermarket", "pantry", "read_list", ""), ("what do we need to buy", "pantry", "read_list", ""),
+        ("what are we running low on", "pantry", "read_soon", ""), ("what are we running out of", "pantry", "read_soon", ""),
+        ("find a recipe for lasagne", "pantry", "find_recipe", "lasagne"), ("do we have a recipe for chicken soup", "pantry", "find_recipe", "chicken soup"), ("what can we make with leeks", "pantry", "find_recipe", "leeks"), ("find me a recipe with pumpkin", "pantry", "find_recipe", "pumpkin"),
+        ("play we need to talk", "music", "play_query", "we need to talk"), ("what's playing", "music", "now_playing", "") ] {
+        let a = p.say(said);
+        let l = p.ask("chat", json!({})); let by = l.as_array().unwrap().last().unwrap()["by"].clone();
+        let got = a["captures"].as_object().and_then(|o| o.values().next()).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        assert_eq!((by.as_str().unwrap(), a["command"].as_str().unwrap_or("-"), got.as_str()), (app, command, free), "{said}");
+    }
+    // things people say that must not end up on a shopping list
+    for said in ["i need directions to thames", "we need to leave", "i need help", "how do i make my phone faster", "what do we need to know about spiders"] {
+        let a = p.say(said); assert!(a["command"].is_null(), "{said}: {}", a["command"]);
+    }
 }

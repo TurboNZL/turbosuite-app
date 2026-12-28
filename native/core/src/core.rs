@@ -305,7 +305,9 @@ impl Core {
         }
         let theirs = q["say"].as_str();
         let t = match theirs { None => self.pack.say("no_answer", &[("app", &self.name(&o.app))]), Some("") => self.pack.say(if ok { "done" } else { "failed" }, &[]), Some(s) => s.chars().take(2000).collect() };
-        if !ok && theirs.is_some() && o.call.is_none() && !o.private && !o.then.is_empty() && !self.set.gemini_key.is_empty() && self.set.gemini_apps {
+        // not when the app asks something back, or says that this was its last word on it
+        let last = q["final"] == true || theirs.is_some_and(|s| s.trim_end().ends_with('?'));
+        if !ok && !last && theirs.is_some() && o.call.is_none() && !o.private && !o.then.is_empty() && !self.set.gemini_key.is_empty() && self.set.gemini_apps {
             self.open.insert(id, Open { question: o.question, model: 0, tried: 1, plain: false, call: None, app: String::new(), private: false, then: t });
             let l = self.line(id); l.by = "gemini".into(); l.name.clear();
             return self.send(id, now, 0)

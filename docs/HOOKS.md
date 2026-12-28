@@ -16,6 +16,8 @@ An app offers **data** (its sentences) and a **small service** that runs a comma
 
 **Private commands.** A command that reads the user's own things aloud is never offered to Gemini and its words never reach it. An id that starts with `read` is private by itself; say `"private": true` for others.
 
+**When it did not work** (`ok: false`) and the command had free words in it, Gemini may be asked what was meant ("play a recommendation"). Not when `speech` ends in a question mark, and not with `"final": true`: say that when the words were understood and it still could not be done, such as when a server did not answer.
+
 A slower command answers at once ("Looking for …") and carries on. `speech` is one or two short sentences without markup. Unknown fields are ignored.
 
 ## TurboMusic in the car
