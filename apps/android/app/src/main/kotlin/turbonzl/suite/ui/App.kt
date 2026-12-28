@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -74,9 +75,10 @@ fun App(window: MainActivity) {
         BackHandler(welcomed && (open.isNotEmpty() || at != 0)) { if (open.isNotEmpty()) open.removeAt(open.lastIndex) else at = 0 }
         CompositionLocalProvider(LocalMenus provides menus, LocalLayers provides layers) { Box(Modifier.fillMaxSize().background(p.bg)) {
             Box(Modifier.fillMaxSize().layerBackdrop(behind).wash()) {
-                val room = with(density) { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues().let { PaddingValues(start = 14.dp, end = 14.dp, top = it.calculateTopPadding() + 14.dp, bottom = bottom.toDp() + 14.dp) } }
+                val room = with(density) { PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = bottom.toDp() + 14.dp) }
                 val kept = rememberSaveableStateHolder()
-                AnimatedContent(page to open.size, label = "page", contentKey = { it.first }, transitionSpec = {
+                // the background runs on behind the clock; the page itself ends below it, with no band or fade between them (the owner, 2026-12-28)
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).clipToBounds()) { AnimatedContent(page to open.size, label = "page", contentKey = { it.first }, transitionSpec = {
                     val right = targetState.second > initialState.second
                     if (targetState.second == initialState.second) fadeIn(spring(stiffness = 900f)) togetherWith fadeOut(spring(stiffness = 1500f))
                     else (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)) { if (right) it / 5 else -it / 5 } + fadeIn()) togetherWith fadeOut(spring(stiffness = 1500f))
@@ -84,9 +86,8 @@ fun App(window: MainActivity) {
                     kept.SaveableStateProvider(id) {
                         if (id == "talk") Talk(room) else Page(id, window, palettes, room, back = if (open.isEmpty() || !welcomed) null else ({ open.removeAt(open.lastIndex) })) { open.add(it) }
                     }
-                }
+                } }
             }
-            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars.add(WindowInsets(top = 10.dp))).background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0.92f), 0.6f to p.bg.copy(alpha = 0.7f), 1f to p.bg.copy(alpha = 0f))))
             if (look.grouped) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { bottom.toDp() } + 18.dp).background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), 0.22f to p.bg, 1f to p.bg)))
             Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = it.height }.imePadding().then(if (typing || attached) Modifier else Modifier.navigationBarsPadding()).then(if (attached) Modifier else Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val message = Store.notice
