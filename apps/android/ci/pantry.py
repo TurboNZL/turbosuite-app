@@ -16,9 +16,13 @@ sh(f"am start -W -n {APP}/turbonzl.suite.ui.MainActivity"); find("Welcome to Tur
 press("Start", scroll=True); press("Apps"); press("TurboPantry"); find("You can say"); shot("p2-page"); print("ok  TurboSuite accepts its commands")
 press("Connect", exact=True); time.sleep(1); press("Talk", exact=True)
 
-def said(text):
+def said(text, cold=False):
     """types it, and gives back what TurboPantry answered and how long that took"""
-    press("Ask or tell it something"); write(text); adb("logcat", "-c"); press("Send")
+    press("Ask or tell it something"); write(text); adb("logcat", "-c")
+    if cold:
+        # TurboSuite wakes the app when it opens, so it is ended only now, right before the command
+        send = find("Send"); sh(f"am kill {PANTRY}"); time.sleep(0.7); print("   ", "still running" if sh(f"pidof {PANTRY}", check=False).strip() else "not running"); tap(send)
+    else: press("Send")
     m = sees(PANTRY.replace(".", r"\.") + r" (\S+) ok=(\S+) (\d+) ms: (.*)")
     print(f"    {text!r} -> {m[1]} ok={m[2]} {m[3]} ms: {m[4]}"); return m[2] == "true", int(m[3]), m[4]
 for text, ok in (("add two litres of milk to the shopping list", True), ("put flour and eggs on the groceries", True), ("whats on the shopping list", True), ("take milk off the shopping list", True), ("take marmalade off the shopping list", False),
@@ -29,8 +33,6 @@ for text, ok in (("add two litres of milk to the shopping list", True), ("put fl
     assert ms < 6000, f"{text}: too slow"
 shot("p3-answers")
 left = items().lower(); assert "flour" in left and "eggs" in left, left[:400]; print("ok  the server has what was asked for")
-for i in range(3):
-    sh("input keyevent HOME"); time.sleep(1); sh(f"am kill {PANTRY}"); time.sleep(1)
-    running = sh(f"pidof {PANTRY}", check=False).strip(); sh(f"am start -W -n {APP}/turbonzl.suite.ui.MainActivity"); time.sleep(1)
-    good, ms, words = said("whats on the shopping list"); print(f"{'--  it was still running' if running else 'ok  cold start'}: {ms} ms"); assert good, words
+for i in range(4):
+    good, ms, words = said("whats on the shopping list", cold=True); print(f"ok  from cold: {ms} ms"); assert good, words
 shot("p4-cold"); print("all of it worked")
