@@ -94,7 +94,7 @@ fn app(c: &Core, id: &str) -> Value {
     if let Some(p) = progress(c, &format!("install:{id}")) { top.push(p) }
     s.push(section(&name, top));
     if let Some(h) = here {
-        if h.commands.is_empty() { s.push(section("Voice", vec![note(format!("{name} has no voice commands yet."))])) } else {
+        if h.commands.is_empty() { s.push(section("Voice", vec![note(if c.update(id).is_some() { format!("This version of {name} takes no voice commands. Update it: the newer one may.") } else { format!("{name} takes no voice commands yet. They come with one of its next updates.") })])) } else {
             let mut r = vec![toggle(&format!("connect:{id}"), "Connect", a.connected, &format!("Lets you use {name} by voice, here and in the car. Off: TurboSuite leaves it alone."))];
             if a.connected { r.push(toggle(&format!("share:{id}"), &format!("Let Gemini read what is in {name}"), a.share, "Sent to Google with each question Gemini answers. Off: Gemini can use the app but not look into it.")) }
             s.push(section("Voice", r));

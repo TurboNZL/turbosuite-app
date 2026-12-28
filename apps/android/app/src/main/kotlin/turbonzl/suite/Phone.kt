@@ -60,7 +60,13 @@ object Phone {
     }
     suspend fun shareIfOld() { if (SystemClock.elapsedRealtime() - shared > 600_000) share() }
 
-    suspend fun run(a: JSONObject): JSONObject? = call(a.getString("package"), 2, json("v" to 1, "command" to a.getString("command"), "captures" to a.getJSONObject("captures"), "lang" to a.optString("language")), 6000)
+    suspend fun run(a: JSONObject): JSONObject? {
+        val from = SystemClock.elapsedRealtime()
+        val r = call(a.getString("package"), 2, json("v" to 1, "command" to a.getString("command"), "captures" to a.getJSONObject("captures"), "lang" to a.optString("language")), 6000)
+        // only in a test build: what an app answers can be private
+        if (BuildConfig.DEBUG) android.util.Log.i("TurboSuite", "${a.getString("package")} ${a.getString("command")} ok=${r?.optBoolean("ok")} ${SystemClock.elapsedRealtime() - from} ms: ${r?.optString("speech")}")
+        return r
+    }
 
     /** One message to an app's hook service and its answer (docs/HOOKS.md); null when none came in time. */
     private suspend fun call(target: String, what: Int, q: JSONObject, wait: Long): JSONObject? {
