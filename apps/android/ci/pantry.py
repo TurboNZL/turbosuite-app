@@ -11,14 +11,14 @@ def items():
 adb("install", "-r", "out/other/app.apk"); adb("install", "-r", "out/emulator.apk")
 code = "TP1-" + base64.urlsafe_b64encode(json.dumps({"u": server["url"].replace("127.0.0.1", "10.0.2.2"), "t": server["token"]}).encode()).decode().rstrip("=")
 sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT {code} -n {PANTRY}/app.turbopantry.MainActivity"); time.sleep(4)
-press("Connect"); time.sleep(6); shot("p1-paired")
+press("Connect", exact=True); time.sleep(6); shot("p1-paired")
 sh(f"am start -W -n {APP}/turbonzl.suite.ui.MainActivity"); find("Welcome to TurboSuite", tries=30)
 press("Start", scroll=True); press("Apps"); press("TurboPantry"); find("You can say"); shot("p2-page"); print("ok  TurboSuite accepts its commands")
-press("Connect"); time.sleep(1); press("Talk")
+press("Connect", exact=True); time.sleep(1); press("Talk", exact=True)
 
 def said(text):
     """types it, and gives back what TurboPantry answered and how long that took"""
-    press("Ask or tell it something"); sh("input text '" + text.replace(" ", "%s").replace("'", "") + "'"); adb("logcat", "-c"); press("Send")
+    press("Ask or tell it something"); write(text); adb("logcat", "-c"); press("Send")
     m = sees(PANTRY.replace(".", r"\.") + r" (\S+) ok=(\S+) (\d+) ms: (.*)")
     print(f"    {text!r} -> {m[1]} ok={m[2]} {m[3]} ms: {m[4]}"); return m[2] == "true", int(m[3]), m[4]
 for text, ok in (("add two litres of milk to the shopping list", True), ("put flour and eggs on the groceries", True), ("whats on the shopping list", True), ("take milk off the shopping list", True), ("take marmalade off the shopping list", False),

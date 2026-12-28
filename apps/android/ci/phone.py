@@ -21,10 +21,10 @@ def nodes():
     return []
 def box(n): return list(map(int, re.findall(r"\d+", n.get("bounds"))))
 def tap(n): x1, y1, x2, y2 = box(n); sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-def find(label, tries=12, scroll=False):
+def find(label, tries=12, scroll=False, exact=False):
     for i in range(tries):
         for n in nodes():
-            if label in (n.get("text") or "") or label in (n.get("content-desc") or ""):
+            if (label in (n.get("text"), n.get("content-desc"))) if exact else (label in (n.get("text") or "") or label in (n.get("content-desc") or "")):
                 if box(n)[3] < 2330 or not scroll: return n
         crash(f"looking for {label}")
         if scroll: sh("input swipe 540 1500 540 900 300")
@@ -41,3 +41,8 @@ def sees(what, tries=30):
         if m: return m
         crash(what); time.sleep(1)
     shot("missing"); sys.exit(f"not in the log: {what}\n{log[-3000:]}")
+
+def write(text):
+    """in pieces, and only on when all of it is there: a slow emulator drops letters"""
+    for i in range(0, len(text), 10): sh("input text '" + text[i:i + 10].replace(" ", "%s") + "'"); time.sleep(0.3)
+    find(text, exact=True)

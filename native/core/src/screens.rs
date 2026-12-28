@@ -103,16 +103,30 @@ fn app(c: &Core, id: &str) -> Value {
     }
     page(&name, s)
 }
-/// A sentence as somebody would say it: the first choice of each group, the free words as "…".
+/// A sentence as somebody would say it: the first choice of each group, the free words as "…". What may be left out is left out, but for small words
+/// such as "my", without which it would sound clipped.
 fn spoken(s: &str) -> String {
-    let mut out = String::new();
-    let mut depth = 0; let mut skip = false; let mut free = false;
-    for c in s.chars() { match c {
-        '(' => depth += 1, '|' if depth > 0 => skip = true, ')' => { depth -= 1; if depth == 0 { skip = false } }
-        '.' => { if !free && !skip { out.push('…') } free = !free }
-        '?' => {}, _ if skip || free => {}, _ => out.push(c),
-    } }
-    let t = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    /// up to the end of this choice; the other choices of the group are passed over
+    fn part(c: &[char], at: &mut usize) -> String {
+        let mut out = String::new();
+        while *at < c.len() {
+            let piece = match c[*at] {
+                '|' | ')' => break,
+                '(' => {
+                    *at += 1; let first = part(c, at);
+                    while c.get(*at) == Some(&'|') { *at += 1; part(c, at); }
+                    *at += 1; first
+                }
+                '.' => { *at += 1; while *at < c.len() && c[*at] != '.' { *at += 1 } *at += 1; "…".into() }
+                x if x == ' ' || x == '?' => { *at += 1; out.push(' '); continue }
+                _ => { let from = *at; while *at < c.len() && !matches!(c[*at], ' ' | '(' | ')' | '|' | '.' | '?') { *at += 1 } c[from..*at].iter().collect() }
+            };
+            if c.get(*at) != Some(&'?') || matches!(piece.trim(), "my" | "the" | "a" | "any" | "our") { out.push_str(&piece) }
+        }
+        out
+    }
+    let c: Vec<char> = s.chars().collect();
+    let t = part(&c, &mut 0).split_whitespace().collect::<Vec<_>>().join(" ");
     let mut c = t.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
 }
@@ -180,4 +194,9 @@ pub fn screen(c: &Core, id: &str) -> Value {
 }
 
 #[cfg(test)]
-mod tests { #[test] fn spoken() { assert_eq!(super::spoken("add .item. to (my|the)? (to do|todo)"), "Add … to my to do"); assert_eq!(super::spoken("play the? music"), "Play the music") } }
+mod tests {
+    #[test] fn spoken() {
+        for (a, b) in [("add .item. to (my|the)? (to do|todo)", "Add … to my to do"), ("play the? music", "Play the music"), ("(find|search|look) (me)? (for)? (a|the|my)? recipe (for|with) .dish.", "Find a recipe for …"),
+            ("(is|are) there (any|some)? .item. (left|in the (pantry|kitchen))", "Is there any … left"), ("(play)? next (song|track)", "Next song"), ("what's playing", "What's playing")] { assert_eq!(super::spoken(a), b) }
+    }
+}
