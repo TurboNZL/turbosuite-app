@@ -26,10 +26,6 @@ def said(text, cold=False):
     m = sees(PANTRY.replace(".", r"\.") + r" (\S+) ok=(\S+) (\d+) ms: (.*)")
     print(f"    {text!r} -> {m[1]} ok={m[2]} {m[3]} ms: {m[4]}"); said.command = m[1]
     return m[2] == "true", int(m[3]), m[4]
-for text, command in (("were out of milk", "out_item"), ("were nearly out of butter", "low_item")):
-    good, ms, words = said(text); assert good and said.command == command and ms < 6000, f"{text}: {said.command} {words}"
-    assert "Noted" in words or "running low" in words, words
-print("ok  out and running low are told apart")
 for text, ok in (("add two litres of milk to the shopping list", True), ("put flour and eggs on the groceries", True), ("whats on the shopping list", True), ("take milk off the shopping list", True), ("take marmalade off the shopping list", False),
                  ("do we have any flour", None), ("what are we running low on", None), ("find a recipe for lasagne", None)):
     good, ms, words = said(text)
@@ -38,6 +34,10 @@ for text, ok in (("add two litres of milk to the shopping list", True), ("put fl
     assert ms < 6000, f"{text}: too slow"
 shot("p3-answers")
 left = items().lower(); assert "flour" in left and "eggs" in left, left[:400]; print("ok  the server has what was asked for")
+# said of things TurboPantry knows by now (it only notes what it knows): on the list, and marked in the kitchen
+for text, command, words_have in (("were out of milk", "out_item", "out of Milk"), ("were nearly out of eggs", "low_item", "running low on Eggs")):
+    good, ms, words = said(text); assert good and said.command == command and words_have in words and ms < 6000, f"{text}: {said.command} {words}"
+print("ok  out and running low are told apart")
 for i in range(4):
     good, ms, words = said("whats on the shopping list", cold=True); print(f"ok  from cold: {ms} ms"); assert good, words
 shot("p4-cold"); print("all of it worked")
