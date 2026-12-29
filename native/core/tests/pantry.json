@@ -1,5 +1,7 @@
 { "name": "TurboPantry", "commands": [
-  { "id": "add_item", "sentences": ["(add|put) .item. (to|on) (my|the|our)? (shopping list|shopping|groceries|grocery list)", "we need (to buy|to get|some|more) .item.", "we need .item. from the (shop|shops|supermarket)", "(we are|we're|i am|i'm) (nearly|almost)? out of .item.", "(we|we have|we've) (ran|run) out of .item.", "buy .item."] },
+  { "id": "add_item", "sentences": ["(add|put) .item. (to|on) (my|the|our)? (shopping list|shopping|groceries|grocery list)", "we need (to buy|to get|some|more) .item.", "we need .item. from the (shop|shops|supermarket)", "buy .item."] },
+  { "id": "out_item", "sentences": ["(we are|we're|i am|i'm) out of .item.", "(we|we have|we've) (ran|run) out of .item."] },
+  { "id": "low_item", "sentences": ["(we are|we're|i am|i'm) (nearly|almost) out of .item."] },
   { "id": "remove_item", "sentences": ["(take|remove|cross|delete) .item. (off|from) (my|the|our)? (shopping list|shopping|groceries|grocery list)", "we (don't|do not) need .item. (any more|anymore)?"] },
   { "id": "have_item", "private": true, "sentences": ["(do we|have we|do i) (have|got|still have) (any|some)? .item.", "(is|are) there (any|some)? .item. (left|in the (pantry|kitchen|fridge|freezer|house))", "how much .item. (do we have|is left|have we got)", "how many .item. (do we have|are left|have we got)"] },
   { "id": "read_list", "sentences": ["(what's|what is) on (my|the|our)? (shopping list|grocery list)", "read (me)? (my|the|our)? (shopping list|grocery list)", "what do (we|i) need (to buy|to get|from the (shop|shops|supermarket))", "what's on the groceries"] },

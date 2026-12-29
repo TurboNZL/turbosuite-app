@@ -24,7 +24,12 @@ def said(text, cold=False):
         send = find("Send"); sh(f"am kill {PANTRY}"); time.sleep(0.7); print("   ", "still running" if sh(f"pidof {PANTRY}", check=False).strip() else "not running"); tap(send)
     else: press("Send")
     m = sees(PANTRY.replace(".", r"\.") + r" (\S+) ok=(\S+) (\d+) ms: (.*)")
-    print(f"    {text!r} -> {m[1]} ok={m[2]} {m[3]} ms: {m[4]}"); return m[2] == "true", int(m[3]), m[4]
+    print(f"    {text!r} -> {m[1]} ok={m[2]} {m[3]} ms: {m[4]}"); said.command = m[1]
+    return m[2] == "true", int(m[3]), m[4]
+for text, command in (("were out of milk", "out_item"), ("were nearly out of butter", "low_item")):
+    good, ms, words = said(text); assert good and said.command == command and ms < 6000, f"{text}: {said.command} {words}"
+    assert "Noted" in words or "running low" in words, words
+print("ok  out and running low are told apart")
 for text, ok in (("add two litres of milk to the shopping list", True), ("put flour and eggs on the groceries", True), ("whats on the shopping list", True), ("take milk off the shopping list", True), ("take marmalade off the shopping list", False),
                  ("do we have any flour", None), ("what are we running low on", None), ("find a recipe for lasagne", None)):
     good, ms, words = said(text)

@@ -6,6 +6,6 @@ The owner's rule (2026-12-28): a change to an app's bridge to TurboSuite (its ac
 |---|---|---|
 | TurboMusic | Released: play, pause, next, previous, play by name, what is playing, library summary | Nothing ready. Ideas: `"final": true` when the server does not answer; other languages |
 | TurboKeep | Released: add a task, read the tasks | Nothing ready. Ideas: the same two |
-| TurboPantry | Built on its `claude/native` branch: add, remove, do we have, read the list, what runs low, find a recipe | All of it, with the first release of its native app |
+| TurboPantry | Built on its `claude/native` branch: add, out of, running low, remove, do we have, read the list, what runs low, find a recipe | All of it, with the first release of its native app |
 
 TurboSuite works with any version: an app that offers no commands, or fewer, is shown as it is, and its page says when an update may help.
