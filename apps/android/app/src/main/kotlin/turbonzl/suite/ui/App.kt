@@ -25,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -75,10 +74,10 @@ fun App(window: MainActivity) {
         BackHandler(welcomed && (open.isNotEmpty() || at != 0)) { if (open.isNotEmpty()) open.removeAt(open.lastIndex) else at = 0 }
         CompositionLocalProvider(LocalMenus provides menus, LocalLayers provides layers) { Box(Modifier.fillMaxSize().background(p.bg)) {
             Box(Modifier.fillMaxSize().layerBackdrop(behind).wash()) {
-                val room = with(density) { PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = bottom.toDp() + 14.dp) }
+                val room = with(density) { PaddingValues(start = 14.dp, end = 14.dp, top = WindowInsets.safeDrawing.getTop(this).toDp() + 14.dp, bottom = bottom.toDp() + 14.dp) }
                 val kept = rememberSaveableStateHolder()
-                // the background runs on behind the clock; the page itself ends below it, with no band or fade between them (the owner, 2026-12-28)
-                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).clipToBounds()) { AnimatedContent(page to open.size, label = "page", contentKey = { it.first }, transitionSpec = {
+                // what scrolls fades away just below the clock and the background runs on behind it; a page at its top is untouched
+                Box(Modifier.fillMaxSize().underClock().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { AnimatedContent(page to open.size, label = "page", contentKey = { it.first }, transitionSpec = {
                     val right = targetState.second > initialState.second
                     if (targetState.second == initialState.second) fadeIn(spring(stiffness = 900f)) togetherWith fadeOut(spring(stiffness = 1500f))
                     else (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)) { if (right) it / 5 else -it / 5 } + fadeIn()) togetherWith fadeOut(spring(stiffness = 1500f))

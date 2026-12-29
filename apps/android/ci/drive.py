@@ -47,6 +47,9 @@ if signed:
     ask("add milk to my tasks", "TurboKeep"); print("ok  TurboKeep was asked")
 else: print("--  not signed with the suite's key: the other apps rightly refuse it")
 press("Settings"); find("Listening"); shot("09-settings"); press("Look"); time.sleep(1); shot("10-look")
+# at its top nothing fades; scrolled a little, what goes up fades below the clock
+sh("input swipe 540 1700 540 1100 700"); time.sleep(1.5); shot("10-look-scrolled")
+sh("input swipe 540 900 540 2100 300"); time.sleep(1.5)
 for style in ("Expressive", "Groove", "Jam", "Play", "Wired"):
     press(style); time.sleep(1.5); shot("look-" + style.lower())
 press("Talk"); time.sleep(1); shot("11-talk-wired")
