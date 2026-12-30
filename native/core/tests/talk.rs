@@ -203,3 +203,24 @@ fn call(c: &str) -> Value { json!({ "candidates": [{ "content": { "role": "model
         let a = p.say(said); assert!(a["command"].is_null(), "{said}: {}", a["command"]);
     }
 }
+
+#[test] fn try_outs_say_whether_they_install_over_what_is_there() {
+    let mut p = Phone::new("tryouts");
+    let base = "https://github.com/TurboNZL/turboui/releases/download/x-1/";
+    let release = |tag: &str| json!({ "tag_name": tag, "assets": [{ "name": "tryout.json", "browser_download_url": format!("{base}tryout.json") }, { "name": "a.apk", "browser_download_url": format!("{base}a.apk") }] });
+    let file = |package: &str, code: u64| json!({ "name": "TurboPantry", "title": "try-out 7", "notes": "n", "package": package, "versionCode": code, "version": "7", "cert": "ab".repeat(32), "apk": "a.apk" }).to_string();
+    let listed = p.ask("tryouts", json!({ "json": [release("x-2"), release("x-1"), { "assets": [] }] }));
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+    for (tag, code) in [("x-2", 7), ("x-1", 6)] { p.ask("tryout", json!({ "release": release(tag), "file": file("turbonzl.turbopantry.android", code) })); }
+    p.ask("tryout", json!({ "release": release("x-3"), "file": file("com.stranger.app", 1) }));
+    assert_eq!(p.ask("tryout_packages", json!({})), json!(["turbonzl.turbopantry.android"]));
+    let page = |p: &mut Phone| p.ask("screen", json!({ "id": "try:turbonzl.turbopantry.android" })).to_string();
+    assert!(page(&mut p).contains("new app") && page(&mut p).contains("tryout:turbonzl.turbopantry.android"));
+    p.ask("facts", json!({ "on_phone": { "turbonzl.turbopantry.android": { "code": 6, "cert": "ab".repeat(32) } } }));
+    assert!(page(&mut p).contains("keeps what is in it"));
+    p.ask("facts", json!({ "on_phone": { "turbonzl.turbopantry.android": { "code": 6, "cert": "cd".repeat(32) } } }));
+    assert!(page(&mut p).contains("another key") && !page(&mut p).contains("tryout:turbonzl"));
+    // the file itself has the last word
+    let no = p.core.ask("tryout_file", &json!({ "wanted": "turbonzl.turbopantry.android", "package": "com.stranger.app", "code": 9, "cert": "x" }));
+    assert!(no["error"].is_string());
+}

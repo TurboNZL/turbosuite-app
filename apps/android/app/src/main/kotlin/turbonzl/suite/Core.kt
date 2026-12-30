@@ -11,7 +11,7 @@ object Core {
     @JvmStatic private external fun ask(op: String, q: String): String
 
     fun get(op: String, vararg q: Pair<String, Any?>): JSONObject = JSONObject(ask(op, json(*q).toString())).also { if (it.has("error")) Log.w("TurboSuite", "$op: ${it.optString("error")}") }
-    fun list(op: String): JSONArray = JSONArray(ask(op, "{}"))
+    fun list(op: String, vararg q: Pair<String, Any?>): JSONArray = JSONArray(ask(op, json(*q).toString()))
 }
 
 fun json(vararg all: Pair<String, Any?>) = JSONObject().apply { for ((k, v) in all) put(k, when (v) { null -> JSONObject.NULL; is Collection<*> -> JSONArray(v); else -> v }) }

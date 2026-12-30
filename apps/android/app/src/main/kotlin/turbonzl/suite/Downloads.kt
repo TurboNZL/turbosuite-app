@@ -1,6 +1,7 @@
 package turbonzl.suite
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
@@ -11,6 +12,7 @@ import java.net.URL
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** One download at a time, with its progress on the page that asked for it. */
@@ -109,11 +111,39 @@ object Updates {
             val j = JSONObject(Downloads.text("https://api.github.com/repos/TurboNZL/${r.getString("repo")}/releases/latest"))
             Core.get("release", "id" to r.getString("id"), "json" to json("tag_name" to j.optString("tag_name"), "assets" to j.optJSONArray("assets"))); any = true
         } catch (e: Exception) { if (first == null) first = e }
+        runCatching { tryouts() }.onFailure { if (first == null && it is Exception) first = it }
         if (!any) first?.let { throw it }
+    }
+    /** The test builds on offer, and what of them is on the phone. */
+    private fun tryouts() {
+        val all = JSONArray(Downloads.text("https://api.github.com/repos/TurboNZL/turboui/releases?per_page=60"))
+        for (r in Core.list("tryouts", "json" to all).each { it }) runCatching { Core.get("tryout", "release" to r.getJSONObject("release"), "file" to Downloads.text(r.getString("file"))) }
+        Phone.tried()
+    }
+    private fun mayInstall(): Boolean {
+        val c = Suite.app
+        if (c.packageManager.canRequestPackageInstalls()) return true
+        c.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); Store.notice = "Allow TurboSuite to install apps, then press it again"; return false
+    }
+    /** hands the file to Android, which asks the user */
+    private fun offer(f: File) = Suite.app.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(Suite.app, "${Suite.app.packageName}.updates", f), "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun tryout(wanted: String) {
+        if (!mayInstall()) return
+        Downloads.start("tryout:$wanted") {
+            val t = Core.get("tryout_apk", "package" to wanted)
+            t.text("error")?.let { throw IOException(it) }
+            val f = File(Suite.app.cacheDir, "updates/tryout.apk")
+            Downloads.file("tryout:$wanted", t.getString("url"), f)
+            val got = Phone.signed(Suite.app.packageManager.getPackageArchiveInfo(f.path, PackageManager.GET_SIGNING_CERTIFICATES))
+            val here = Phone.signed(runCatching { Suite.app.packageManager.getPackageInfo(wanted, PackageManager.GET_SIGNING_CERTIFICATES) }.getOrNull())
+            val said = Core.get("tryout_file", "wanted" to wanted, "package" to (got?.name ?: ""), "code" to (got?.code ?: 0L), "cert" to (got?.cert ?: ""), "here_code" to here?.code, "here_cert" to here?.cert)
+            said.text("error")?.let { f.delete(); throw IOException(it) }
+            offer(f)
+        }
     }
     fun install(id: String) {
         val c = Suite.app
-        if (!c.packageManager.canRequestPackageInstalls()) { c.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); Store.notice = "Allow TurboSuite to install apps, then press it again"; return }
+        if (!mayInstall()) return
         Downloads.start("install:$id") {
             val repo = Core.list("repos").each { it }.first { it.getString("id") == id }.getString("repo")
             val r = Core.get("release", "id" to id, "json" to JSONObject(Downloads.text("https://api.github.com/repos/TurboNZL/$repo/releases/latest")))
@@ -124,7 +154,7 @@ object Updates {
             val name = c.packageManager.getPackageArchiveInfo(f.path, 0)?.packageName
             val ours = Core.list("packages").let { a -> List(a.length()) { a.getString(it) } } + c.packageName
             if (name !in ours) { f.delete(); throw IOException("The file is not what it should be") }
-            c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(c, "${c.packageName}.updates", f), "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+            offer(f)
         }
     }
 }

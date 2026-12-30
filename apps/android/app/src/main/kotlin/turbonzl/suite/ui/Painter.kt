@@ -126,6 +126,7 @@ fun does(what: String, value: String?, window: MainActivity? = null) {
         what == "allow:overlay" -> screen(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
         what == "allow:battery" -> screen(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
         what.startsWith("install:") -> Updates.install(what.removePrefix("install:"))
+        what.startsWith("tryout:") -> Updates.tryout(what.removePrefix("tryout:"))
         what.startsWith("open:") -> window?.packageManager?.getLaunchIntentForPackage(what.removePrefix("open:"))?.let(window::startActivity)
         else -> Store.set(what, value)
     }

@@ -21,6 +21,7 @@ The hub of the suite on Android: manages the other apps, voice ("Hey Turbo"), an
 | Car | A plain media app. No Car App Library: the owner does not want custom car screens |
 
 ## Gotchas
+- Try-outs (`native/core/src/tryout.rs`, `docs/TRYOUTS.md`) come from TurboNZL/turboui releases that carry a `tryout.json`. What the file says is a preview; the downloaded APK is checked again before Android is asked.
 - Android only lets a microphone service start while the app is on the screen, so after a restart the app has to be opened once.
 - Starting an app or navigation from the background needs "Display over other apps"; without it Android drops the start without an error, so `Assistant.start` checks first.
 - TurboMusic must not hide its player from Android Auto: refusing the browse root left an empty player in the car.

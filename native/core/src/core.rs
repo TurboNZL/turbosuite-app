@@ -6,6 +6,7 @@ use crate::pack::Pack;
 use crate::screens;
 use crate::sentence::{Sentence, words};
 use crate::suite::{self, Allowed, Here, Release};
+use crate::tryout::{self, Tryout};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -50,6 +51,8 @@ pub struct Core {
     /// the suite's apps on this phone, in the order of the catalogue
     pub here: Vec<(String, Here)>,
     pub releases: BTreeMap<String, Release>,
+    /// the newest try-out of each app id, newest first
+    pub tryouts: Vec<Tryout>,
     /// what the phone last said about itself: permissions, speech models, downloads
     pub facts: Value,
     pub index: Value,
@@ -64,7 +67,7 @@ pub struct Core {
 impl Core {
     pub fn open(dir: &Path) -> Core {
         let set: Settings = std::fs::read_to_string(dir.join("settings.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let mut c = Core { dir: dir.into(), set, pack: Pack::english(), here: vec![], releases: BTreeMap::new(), facts: json!({}), index: serde_json::from_str(include_str!("../../../packs/index.json")).unwrap(), names: vec![], shared: HashMap::new(), lines: vec![], open: HashMap::new(), talk: Talk::default(), next: 1 };
+        let mut c = Core { dir: dir.into(), set, pack: Pack::english(), here: vec![], releases: BTreeMap::new(), tryouts: vec![], facts: json!({}), index: serde_json::from_str(include_str!("../../../packs/index.json")).unwrap(), names: vec![], shared: HashMap::new(), lines: vec![], open: HashMap::new(), talk: Talk::default(), next: 1 };
         c.load_pack();
         c
     }
@@ -107,6 +110,20 @@ impl Core {
                 let id = text("id");
                 let repo = if id == suite::SELF { suite::SELF_REPO } else { suite::known(&id).map_or("", |k| k.repo) };
                 match suite::release(repo, &q["json"]) { Some(r) => { let v = json!(r); self.releases.insert(id, r); v } None => json!({ "error": "no Android file in the newest release" }) }
+            }
+            // the list of releases in, the descriptions to fetch out
+            "tryouts" => { self.tryouts.clear(); json!(tryout::described(&q["json"]).into_iter().map(|(r, url)| json!({ "release": r, "file": url })).collect::<Vec<_>>()) }
+            "tryout" => {
+                if let Some(t) = tryout::read(&q["release"], &text("file")) { if self.tryouts.iter().all(|o| o.package != t.package) { self.tryouts.push(t) } }
+                json!({})
+            }
+            "tryout_apk" => self.tryouts.iter().find(|t| t.package == text("package")).map_or(json!({ "error": "that try-out is gone" }), |t| json!(t)),
+            "tryout_packages" => json!(self.tryouts.iter().map(|t| &t.package).collect::<Vec<_>>()),
+            // the downloaded file itself, which has the last word over what was said about it
+            "tryout_file" => {
+                let here = q["here_code"].as_u64().map(|n| (n, q["here_cert"].as_str().unwrap_or("")));
+                let fits = tryout::fits(q["code"].as_u64().unwrap_or(0), &text("cert"), here);
+                if text("package") != text("wanted") || !tryout::ours(&text("package")) { json!({ "error": "The file is not what it should be" }) } else if fits.can() { json!({}) } else { json!({ "error": fits.long() }) }
             }
             "repos" => json!(suite::KNOWN.iter().map(|k| (k.id, k.repo)).chain([(suite::SELF, suite::SELF_REPO)]).map(|(id, r)| json!({ "id": id, "repo": r })).collect::<Vec<_>>()),
             "packages" => json!(suite::KNOWN.iter().flat_map(|k| k.packages).collect::<Vec<_>>()),

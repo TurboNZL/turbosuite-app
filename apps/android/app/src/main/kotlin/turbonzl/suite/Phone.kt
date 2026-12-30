@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.*
 import android.provider.Settings
@@ -31,6 +32,20 @@ object Phone {
         "overlay" to Settings.canDrawOverlays(app), "battery" to app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName),
         "version" to BuildConfig.VERSION_NAME, "speech_ready" to Speech.ready(), "better_ready" to Speech.betterReady())
 
+    class Signed(val name: String, val code: Long, val cert: String)
+    /** an app's id, version code and the fingerprint of the key it is signed with */
+    fun signed(i: PackageInfo?): Signed? {
+        val key = i?.signingInfo?.apkContentsSigners?.firstOrNull() ?: return null
+        return Signed(i.packageName, i.longVersionCode, java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) })
+    }
+    /** what of the try-outs' apps is on the phone */
+    fun tried() {
+        val here = JSONObject()
+        for (p in Core.list("tryout_packages").let { a -> List(a.length()) { a.getString(it) } }) signed(runCatching { pm.getPackageInfo(p, PackageManager.GET_SIGNING_CERTIFICATES) }.getOrNull())?.let { here.put(p, json("code" to it.code, "cert" to it.cert)) }
+        Core.get("facts", "on_phone" to here)
+        Store.refresh()
+    }
+
     /** Finds the apps again. Asking them what they can do starts them, so it is not done at every turn. */
     suspend fun look() {
         looked = SystemClock.elapsedRealtime()
@@ -49,6 +64,7 @@ object Phone {
         val names = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { JSONArray(listOf(it.loadLabel(pm).toString(), it.activityInfo.packageName)) }
         Core.get("installed", "names" to names)
         Store.refresh()
+        tried()
         share()
     }
     suspend fun lookIfOld() { if (SystemClock.elapsedRealtime() - looked > 60_000) look() }

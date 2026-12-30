@@ -1,4 +1,5 @@
 //! What is on each page, as a list of parts. A painter draws every kind of part once (`KINDS`) and knows nothing else about a page.
+use crate::tryout::{self, Fits, Tryout};
 use crate::core::Core;
 use crate::suite::{self, KNOWN};
 use serde_json::{Value, json};
@@ -77,6 +78,31 @@ fn app_row(c: &Core, id: &str) -> Value {
     l
 }
 
+fn on_phone(c: &Core, t: &Tryout) -> Fits {
+    let h = &c.facts["on_phone"][&t.package];
+    tryout::fits(t.code, &t.cert, h["code"].as_u64().map(|n| (n, h["cert"].as_str().unwrap_or(""))))
+}
+
+fn try_row(c: &Core, t: &Tryout) -> Value {
+    let mut l = link(format!("try:{}", t.package), "box", &format!("{} · {}", t.name, t.title), on_phone(c, t).short());
+    l["badge"] = json!("Try-out");
+    if !c.facts["on_phone"][&t.package].is_null() { l["package"] = json!(t.package) }
+    l
+}
+
+fn tried(c: &Core, package: &str) -> Value {
+    let Some(t) = c.tryouts.iter().find(|t| t.package == package) else { return page("Try-out", vec![section("Try-out", vec![note("This try-out is no longer offered.")])]) };
+    let fits = on_phone(c, t);
+    let mut r = vec![note("A try-out is a test build, not a release: expect rough edges.")];
+    if !t.notes.is_empty() { r.push(note(t.notes.clone())) }
+    r.push(note(format!("Version {}", t.version)));
+    r.push(if fits.can() { note(fits.long()) } else { bad(fits.long()) });
+    if fits.can() { r.push(button("Install the try-out", format!("tryout:{}", t.package), true)) }
+    if let Some(p) = progress(c, &format!("tryout:{}", t.package)) { r.push(p) }
+    let title = format!("{} · {}", t.name, t.title);
+    page(&title, vec![section("Try-out", r)])
+}
+
 fn app(c: &Core, id: &str) -> Value {
     let here = c.here.iter().find(|(i, _)| i == id).map(|(_, h)| h);
     let (name, a) = (c.name(id), c.allowed(id));
@@ -134,6 +160,7 @@ fn spoken(s: &str) -> String {
 pub fn screen(c: &Core, id: &str) -> Value {
     let s = &c.set;
     if let Some(id) = id.strip_prefix("app:") { return app(c, id) }
+    if let Some(package) = id.strip_prefix("try:") { return tried(c, package) }
     match id {
         "welcome" => {
             let found: Vec<&(String, suite::Here)> = c.here.iter().filter(|(_, h)| !h.commands.is_empty()).collect();
@@ -151,6 +178,7 @@ pub fn screen(c: &Core, id: &str) -> Value {
             let mut all = vec![];
             if !on.is_empty() { all.push(section("On this phone", on.iter().map(|i| app_row(c, i)).collect())) }
             if !off.is_empty() { all.push(section("More from the suite", off.iter().map(|i| app_row(c, i)).collect())) }
+            if !c.tryouts.is_empty() { all.push(section("Try-outs", c.tryouts.iter().map(|t| try_row(c, t)).collect())) }
             let mut u = vec![button("Check for updates", "check", false)];
             if let Some(p) = progress(c, "check") { u.insert(0, p) }
             all.push(section("", u));

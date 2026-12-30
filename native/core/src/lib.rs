@@ -10,4 +10,5 @@ pub mod pack;
 pub mod screens;
 pub mod sentence;
 pub mod suite;
+mod tryout;
 pub use crate::core::Core;
