@@ -1,5 +1,6 @@
 package turbonzl.suite.car
 
+import android.content.Intent
 import android.media.MediaDescription
 import android.media.MediaMetadata
 import android.media.browse.MediaBrowser.MediaItem
@@ -9,6 +10,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.service.media.MediaBrowserService
+import android.view.KeyEvent
+import turbonzl.suite.BuildConfig
 import turbonzl.suite.Ear
 import turbonzl.suite.R
 import turbonzl.suite.Store
@@ -30,6 +33,13 @@ class CarService : MediaBrowserService() {
             override fun onSkipToNext() { music.controls?.skipToNext() }
             override fun onSkipToPrevious() { music.controls?.skipToPrevious() }
             override fun onSeekTo(pos: Long) { music.controls?.seekTo(pos) }
+            // Talk has the previous button's place on screen (see `state`); the wheel's previous still goes back
+            override fun onMediaButtonEvent(intent: Intent): Boolean {
+                @Suppress("DEPRECATION") val key = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+                if (key?.keyCode != KeyEvent.KEYCODE_MEDIA_PREVIOUS || !music.connected) return super.onMediaButtonEvent(intent)
+                if (key.action == KeyEvent.ACTION_DOWN) music.controls?.skipToPrevious()
+                return true
+            }
             override fun onStop() { music.controls?.stop() }
             override fun onCustomAction(action: String, extras: Bundle?) { if (action == TALK) talk() }
             override fun onPlayFromMediaId(id: String?, extras: Bundle?) { if (id != null && id.startsWith(MUSIC) && music.connected) music.controls?.playFromMediaId(id.removePrefix(MUSIC), extras) else talk() }
@@ -56,10 +66,34 @@ class CarService : MediaBrowserService() {
 
     private fun mirror() {
         if (busy) return
+        if (BuildConfig.DEBUG && pretend()) return
         val s = music.state
         if (!music.connected || s == null) { show("TurboDroid Auto", "Tap talk and ask", PlaybackState.STATE_PAUSED); return }
         session.setMetadata(music.metadata)
-        session.setPlaybackState(PlaybackState.Builder(s).setActions(s.actions or BASIC).addCustomAction(button()).build())
+        session.setPlaybackState(state(s))
+    }
+    /**
+     * TurboMusic's state with our talk button. In the car's map view there are only three buttons, and an app's own button gets one only
+     * where previous or next is not offered: so previous is not offered, and Talk, put first, takes its place beside play and next.
+     */
+    private fun state(s: PlaybackState): PlaybackState {
+        val b = PlaybackState.Builder().setState(s.state, s.position, s.playbackSpeed, s.lastPositionUpdateTime)
+            .setActions((s.actions or BASIC) and PlaybackState.ACTION_SKIP_TO_PREVIOUS.inv())
+            .setBufferedPosition(s.bufferedPosition).setActiveQueueItemId(s.activeQueueItemId).setErrorMessage(s.errorMessage).setExtras(s.extras)
+            .addCustomAction(button())
+        s.customActions.forEach(b::addCustomAction)
+        return b.build()
+    }
+    /** The car test has no music library to play: a test build shows a song as TurboMusic would while `test.car` is in its folder;
+     *  holding "raw" it is shown untouched, to see what the change to the buttons changes. */
+    private fun pretend(): Boolean {
+        val f = java.io.File(filesDir, "test.car")
+        if (!f.exists()) return false
+        val s = PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1f)
+            .setActions(BASIC or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+        session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Test song").putString(MediaMetadata.METADATA_KEY_ARTIST, "Test artist").putLong(MediaMetadata.METADATA_KEY_DURATION, 200000).build())
+        session.setPlaybackState(if (f.readText().trim() == "raw") s.addCustomAction(button()).build() else state(s.build()))
+        return true
     }
     private fun show(title: String, sub: String, state: Int) {
         session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID, LISTEN).putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, sub).build())

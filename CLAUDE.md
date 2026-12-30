@@ -24,4 +24,6 @@ The hub of the suite on Android: manages the other apps, voice ("Hey Turbo"), an
 - Android only lets a microphone service start while the app is on the screen, so after a restart the app has to be opened once.
 - Starting an app or navigation from the background needs "Display over other apps"; without it Android drops the start without an error, so `Assistant.start` checks first.
 - TurboMusic must not hide its player from Android Auto: refusing the browse root left an empty player in the car.
+- The car's map view has three buttons: play, and one each side. An app's own button gets a side only where previous or next is not offered, so
+  Talk stands where previous was. The wheel's previous still works. Check car changes with the Car workflow (`apps/android/ci/car.py`, screenshots).
 - The hook answer has to come within seconds: anything slow in an app answers first and works on.
