@@ -26,12 +26,14 @@ pub struct Settings {
     pub gemini_key: String, pub gemini_apps: bool,
     pub home: Option<Home>,
     pub car_mark: bool,
+    /// how TurboMusic and TurboSuite share the car: "off", "inside" (our talk button on TurboMusic's screen) or "instead" (TurboMusic shows here only)
+    pub pairing: String,
     pub apps: BTreeMap<String, Allowed>,
     /// when each one ends, in seconds since 1970
     pub timers: Vec<u64>,
 }
 impl Default for Settings {
-    fn default() -> Self { Settings { welcomed: false, style: "liquid".into(), palette: "red".into(), follow: true, language: "en".into(), better: "good".into(), fixes: vec![], wake: true, duck: true, speak_typed: false, gain: 1.0, gemini_key: String::new(), gemini_apps: true, home: None, car_mark: true, apps: BTreeMap::new(), timers: vec![] } }
+    fn default() -> Self { Settings { welcomed: false, style: "liquid".into(), palette: "red".into(), follow: true, language: "en".into(), better: "good".into(), fixes: vec![], wake: true, duck: true, speak_typed: false, gain: 1.0, gemini_key: String::new(), gemini_apps: true, home: None, car_mark: true, pairing: "off".into(), apps: BTreeMap::new(), timers: vec![] } }
 }
 
 /// One thing said and what came of it.
@@ -143,13 +145,16 @@ impl Core {
         }
     }
 
+    /// The pairing in force: what was chosen, while TurboMusic is connected and is a version that knows about pairing.
+    pub fn pairing(&self) -> &str { if self.allowed("music").connected && self.facts["music_pairs"] == true { &self.set.pairing } else { "off" } }
+
     fn state(&self) -> Value {
         let s = &self.set;
         let better = self.better();
         let mut wake = vec![self.pack.wake.phrase.clone()];
         wake.extend(self.pack.wake.decoys.iter().cloned());
         wake.push("[unk]".into());
-        json!({ "welcomed": s.welcomed, "style": s.style, "palette": s.palette, "follow": s.follow, "language": s.language, "locale": self.pack.locale, "wake": s.wake, "duck": s.duck, "speak_typed": s.speak_typed, "updates": self.here.iter().filter(|(id, _)| self.update(id).is_some()).count(), "own_update": self.update(suite::SELF).is_some(), "gain": s.gain, "car_mark": s.car_mark, "timers": s.timers,
+        json!({ "welcomed": s.welcomed, "style": s.style, "palette": s.palette, "follow": s.follow, "language": s.language, "locale": self.pack.locale, "wake": s.wake, "duck": s.duck, "speak_typed": s.speak_typed, "updates": self.here.iter().filter(|(id, _)| self.update(id).is_some()).count(), "own_update": self.update(suite::SELF).is_some(), "gain": s.gain, "car_mark": s.car_mark, "pairing": self.pairing(), "timers": s.timers,
             "speech": self.pack.speech.url, "better": better.map_or("", |b| &b.url), "better_sha256": better.map_or("", |b| &b.sha256), "wake_phrase": self.pack.wake.phrase, "wake_words": wake, "gemini": !s.gemini_key.is_empty(),
             "share": self.here.iter().filter(|(id, _)| { let a = self.allowed(id); a.connected && a.share }).map(|(id, h)| json!({ "id": id, "package": h.package })).collect::<Vec<_>>(),
             "music": self.connected().iter().find(|(id, _)| id == "music").map(|(_, h)| h.package.clone()) })
@@ -179,7 +184,9 @@ impl Core {
             (x, ..) if x.starts_with("unlearn:") => { let i = x[8..].parse::<usize>().unwrap_or(usize::MAX); if i < s.fixes.len() { s.fixes.remove(i); } }
             ("home", _, Some(t)) if t.is_empty() => s.home = None,
             ("home", ..) if v.is_object() => match serde_json::from_value(v.clone()) { Ok(h) => s.home = Some(h), Err(e) => return json!({ "error": e.to_string() }) },
-            (x, Some(b), _) if x.starts_with("connect:") => { let id = &x[8..]; app(s, id, &|a| { a.connected = b; if !b { a.share = false } }); if !b { self.shared.remove(id); self.talk.clear() } }
+            // one or the other: choosing one drops the other
+            (x @ ("pair:inside" | "pair:instead"), Some(b), _) => { let mode = &x[5..]; if b { s.pairing = mode.into() } else if s.pairing == mode { s.pairing = "off".into() } }
+            (x, Some(b), _) if x.starts_with("connect:") => { let id = &x[8..]; app(s, id, &|a| { a.connected = b; if !b { a.share = false } }); if !b && id == "music" { s.pairing = "off".into() } if !b { self.shared.remove(id); self.talk.clear() } }
             (x, Some(b), _) if x.starts_with("share:") => { let id = &x[6..]; app(s, id, &|a| a.share = b); if !b { self.shared.remove(id); self.talk.clear() } }
             _ => return json!({ "error": format!("cannot set {id}") }),
         }

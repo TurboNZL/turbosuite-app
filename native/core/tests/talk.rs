@@ -224,3 +224,23 @@ fn call(c: &str) -> Value { json!({ "candidates": [{ "content": { "role": "model
     let no = p.core.ask("tryout_file", &json!({ "wanted": "turbonzl.turbopantry.android", "package": "com.stranger.app", "code": 9, "cert": "x" }));
     assert!(no["error"].is_string());
 }
+
+#[test] fn pairing_with_turbomusic_is_off_until_chosen() {
+    let mut p = Phone::new("pairing");
+    let mode = |p: &mut Phone| p.ask("state", json!({}))["pairing"].clone();
+    let switches = |p: &mut Phone| p.ask("screen", json!({ "id": "app:music" })).to_string().contains("pair:inside");
+    p.all();
+    assert_eq!(mode(&mut p), "off");
+    assert!(!switches(&mut p), "no switches for a TurboMusic that cannot pair");
+    p.ask("facts", json!({ "music_pairs": true }));
+    assert!(switches(&mut p));
+    assert_eq!(mode(&mut p), "off");
+    p.set("pair:inside", json!(true));
+    p.set("pair:instead", json!(true));
+    assert_eq!(mode(&mut p), "instead");
+    p.set("pair:inside", json!(false));
+    assert_eq!(mode(&mut p), "instead");
+    p.set("connect:music", json!(false));
+    p.set("connect:music", json!(true));
+    assert_eq!(mode(&mut p), "off");
+}

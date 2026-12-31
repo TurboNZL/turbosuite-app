@@ -61,6 +61,7 @@ object Phone {
             apps.put(json("package" to p, "version" to (info.versionName ?: ""), "describe" to says))
         }
         Core.get("apps", "apps" to apps)
+        Core.get("facts", "music_pairs" to Pairing.MUSIC.any { runCatching { pm.getApplicationInfo(it, PackageManager.GET_META_DATA).metaData?.containsKey("turbonzl.pairing") }.getOrNull() == true })
         val names = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { JSONArray(listOf(it.loadLabel(pm).toString(), it.activityInfo.packageName)) }
         Core.get("installed", "names" to names)
         Store.refresh()

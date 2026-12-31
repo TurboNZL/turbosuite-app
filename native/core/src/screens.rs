@@ -131,6 +131,11 @@ fn app(c: &Core, id: &str) -> Value {
             let mut r = vec![toggle(&format!("connect:{id}"), "Connect", a.connected, &format!("Lets you use {name} by voice, here and in the car. Off: TurboSuite leaves it alone."))];
             if a.connected { r.push(toggle(&format!("share:{id}"), &format!("Let Gemini read what is in {name}"), a.share, "Sent to Google with each question Gemini answers. Off: Gemini can use the app but not look into it.")) }
             s.push(section("Voice", r));
+            if id == "music" && a.connected && fact(c, "music_pairs") {
+                s.push(section("In the car", vec![
+                    toggle("pair:inside", "Talk button in TurboMusic", c.pairing() == "inside", "TurboMusic's screen in the car gets TurboSuite's talk button, and stays TurboMusic's."),
+                    toggle("pair:instead", "TurboMusic inside TurboSuite", c.pairing() == "instead", "TurboMusic leaves the car's list of apps. You play it from TurboSuite's screen.")]));
+            }
             s.push(section("You can say", h.commands.iter().map(|k| { let mut v = json!({ "kind": "say", "label": spoken(&k.texts[0]) }); if k.private { v["note"] = json!("Stays on this phone. Gemini cannot ask for it.") } v }).collect()));
         }
     }

@@ -16,7 +16,11 @@ object Store {
     var turn by mutableIntStateOf(0); private set
     var notice by mutableStateOf<String?>(null)
 
-    @Synchronized fun refresh() { state = Core.get("state"); chat = Core.list("chat"); turn++ }
+    @Synchronized fun refresh() {
+        val was = state.optString("pairing")
+        state = Core.get("state"); chat = Core.list("chat"); turn++
+        if (was != state.optString("pairing")) Pairing.changed()
+    }
     fun facts(vararg f: Pair<String, Any?>) { Core.get("facts", *f); refresh() }
 
     fun set(id: String, value: Any?) = Suite.work.launch {

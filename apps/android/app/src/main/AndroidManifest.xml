@@ -70,6 +70,12 @@
             <intent-filter><action android:name="android.media.browse.MediaBrowserService" /></intent-filter>
         </service>
 
+        <!-- pairing with TurboMusic: each checks who is asking (Pairing.kt) -->
+        <service android:name=".PairingService" android:exported="true">
+            <intent-filter><action android:name="turbonzl.suite.PAIRING" /></intent-filter>
+        </service>
+        <provider android:name=".PairingProvider" android:authorities="${applicationId}.pairing" android:exported="true" />
+
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/updates" />
         </provider>
