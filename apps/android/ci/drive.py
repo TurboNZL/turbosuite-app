@@ -27,6 +27,15 @@ sh("input keyevent HOME"); time.sleep(1); sh(f"am start -W -n {APP}/turbonzl.sui
 find("Found: Sky Tower, Auckland", tries=14, scroll=True); print("ok  the old home address"); shot("03-moved-in")
 press("Start", scroll=True); find("Hey Turbo", tries=20); time.sleep(3); shot("04-talk")
 assert "ListenService" in sh(f"dumpsys activity services {APP}"), "it is not listening for the wake word"; print("ok  listening in the background")
+# the notification's Stop ends it, and opening the app starts it again
+sh("cmd statusbar expand-notifications"); time.sleep(2)
+title = find("Listening for")
+if not any(n.get("text") == "Stop" for n in nodes()):
+    x1, y1, x2, y2 = box(title); sh(f"input swipe 540 {y1} 540 {y1 + 500} 300"); time.sleep(1.5)
+shot("04-notification"); press("Stop", exact=True); time.sleep(2)
+assert "ListenService" not in sh(f"dumpsys activity services {APP}"), "Stop did not stop the listening"; print("ok  Stop stops listening")
+sh("cmd statusbar collapse"); sh("input keyevent HOME"); time.sleep(1); sh(f"am start -W -n {APP}/turbonzl.suite.ui.MainActivity"); time.sleep(5)
+assert "ListenService" in sh(f"dumpsys activity services {APP}"), "it did not start listening again"; print("ok  listening again once opened")
 # a New Zealand voice says it: the wake word, then the sentence in the same breath, read by both models
 subprocess.run(["adb", "shell", f"run-as {APP} sh -c 'cat > files/test.tmp && mv files/test.tmp files/test.pcm'"], input=open("apps/android/ci/hey-turbo.pcm", "rb").read(), check=True)
 m = sees(r'heard "(.*)", read again as "(.*)" in (\d+) ms'); print("ok  it woke up and heard", m.groups()); find("It's ", tries=20); shot("05-heard")
