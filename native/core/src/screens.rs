@@ -103,12 +103,18 @@ fn tried(c: &Core, package: &str) -> Value {
     page(&title, vec![section("Try-out", r)])
 }
 
+/// An app that is not for this phone: what it is and where to get it.
+fn elsewhere(p: &suite::Page) -> Value {
+    page(p.name, vec![section(p.name, vec![note(p.more), note(format!("Works on: {}.", p.on)), button("Its page on GitHub", format!("web:{}", suite::web(p)), true)])])
+}
+
 fn app(c: &Core, id: &str) -> Value {
     let here = c.here.iter().find(|(i, _)| i == id).map(|(_, h)| h);
     let (name, a) = (c.name(id), c.allowed(id));
     let mut s = vec![];
     let mut top = vec![];
-    if let Some(k) = suite::known(id) { top.push(note(k.about)) }
+    let lib = suite::library(id);
+    if let Some(p) = lib { top.push(note(p.more)); top.push(note(format!("Works on: {}.", p.on))) }
     match here {
         Some(h) => {
             top.push(note(format!("Version {}", h.version)));
@@ -118,6 +124,7 @@ fn app(c: &Core, id: &str) -> Value {
         None => { top.push(button(format!("Install {name}"), format!("install:{id}"), true)); top.push(note("It comes from the TurboSuite's own releases on GitHub. Android asks you before it installs anything.")) }
     }
     if let Some(p) = progress(c, &format!("install:{id}")) { top.push(p) }
+    if let Some(p) = lib { top.push(button("Its page on GitHub", format!("web:{}", suite::web(p)), false)) }
     s.push(section(&name, top));
     if let Some(h) = here {
         if h.commands.is_empty() { s.push(section("Voice", vec![note(if c.update(id).is_some() { format!("This version of {name} takes no voice commands. Update it: the newer one may.") } else { format!("{name} takes no voice commands yet. They come with one of its next updates.") })])) } else {
@@ -160,6 +167,7 @@ fn spoken(s: &str) -> String {
 pub fn screen(c: &Core, id: &str) -> Value {
     let s = &c.set;
     if let Some(id) = id.strip_prefix("app:") { return app(c, id) }
+    if let Some(p) = id.strip_prefix("lib:").and_then(suite::library) { return elsewhere(p) }
     if let Some(package) = id.strip_prefix("try:") { return tried(c, package) }
     match id {
         "welcome" => {
@@ -178,6 +186,8 @@ pub fn screen(c: &Core, id: &str) -> Value {
             let mut all = vec![];
             if !on.is_empty() { all.push(section("On this phone", on.iter().map(|i| app_row(c, i)).collect())) }
             if !off.is_empty() { all.push(section("More from the suite", off.iter().map(|i| app_row(c, i)).collect())) }
+            let other: Vec<Value> = suite::LIBRARY.iter().filter(|p| suite::known(p.id).is_none() && !c.here.iter().any(|(h, _)| h == p.id)).map(|p| link(format!("lib:{}", p.id), p.id, p.name, format!("{} · {}", p.about, p.on))).collect();
+            if !other.is_empty() { all.push(section("For computers and the web", other)) }
             if !c.tryouts.is_empty() { all.push(section("Try-outs", c.tryouts.iter().map(|t| try_row(c, t)).collect())) }
             let mut u = vec![button("Check for updates", "check", false)];
             if let Some(p) = progress(c, "check") { u.insert(0, p) }

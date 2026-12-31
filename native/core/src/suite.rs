@@ -5,6 +5,39 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub struct Known { pub id: &'static str, pub name: &'static str, pub packages: &'static [&'static str], pub repo: &'static str, pub about: &'static str }
+
+/// The library: what each app is, and where else it runs.
+pub struct Page { pub id: &'static str, pub name: &'static str, pub repo: &'static str, pub about: &'static str, pub more: &'static str, pub on: &'static str }
+pub const LIBRARY: &[Page] = &[
+    Page { id: "music", name: "TurboMusic", repo: "turbomusic", about: "Your music library", on: "Android, Windows, Linux and the web",
+        more: "A library of the music you own. It ranks your songs by asking which of two you like better, plays by rules you set, and works offline." },
+    Page { id: "keep", name: "TurboKeep", repo: "turbokeep", about: "Notes and tasks", on: "Android and the web, with your own TurboKeep server",
+        more: "To-dos and notes in one list, with tags. It imports from Standard Notes and Vikunja, and exports so you can leave at any time." },
+    Page { id: "pantry", name: "TurboPantry", repo: "turbopantry", about: "Shopping lists and recipes", on: "Android and the web, with your own TurboPantry server",
+        more: "Recipes, what is in the pantry, and a shopping list the whole house shares." },
+    Page { id: "viewer", name: "TurboViewer", repo: "turboviewer", about: "Videos, with your own statistics", on: "Android, and Chromium browsers on a computer",
+        more: "Keeps your YouTube history and statistics on your own device, with no account. The Android app also blocks ads." },
+    Page { id: "cut", name: "TurboCut", repo: "turbocut", about: "Video editor", on: "Android, Windows, Linux and the web",
+        more: "A multi-track video editor for short clips and longer ones, with automatic captions made on your device." },
+    Page { id: "box", name: "TurboBox", repo: "turbobox", about: "Your web pages in one place", on: "Android",
+        more: "Keeps web pages running in the background: pin a video or a web app, open it with one tap, run several at once." },
+    Page { id: "docs", name: "TurboDocs", repo: "turbodocs", about: "Documents, sheets and slides", on: "Windows and Linux",
+        more: "Opens, edits and saves documents, spreadsheets and presentations in one themed desktop app." },
+    Page { id: "budget", name: "TurboBudget", repo: "turbobudget", about: "Personal budgeting", on: "The web",
+        more: "Accounts, subscriptions, debts, taxes and graphs. It runs in the browser and your data never leaves your device." },
+    Page { id: "chat", name: "TurboChat", repo: "turbochat", about: "Group messenger", on: "The web, with a server on Linux",
+        more: "A small, fast group messenger that you host yourself." },
+    Page { id: "config", name: "TurboConfig Loader", repo: "turboconfig-loader", about: "Streaming setups for OBS", on: "Windows, macOS and Linux",
+        more: "Puts a whole OBS Studio setup, scenes, profiles and plugins list, into any install from one file." },
+    Page { id: "mc", name: "TurboMC Server", repo: "turbomc-server", about: "Minecraft servers", on: "Linux, Windows and macOS (early, build it yourself)",
+        more: "Keeps your Minecraft servers in one list: pick a version, add mods or plugins and start it with a live console." },
+];
+pub fn library(id: &str) -> Option<&'static Page> { LIBRARY.iter().find(|p| p.id == id) }
+/// Where to read about an app and get it for a computer: its releases, or the project itself while it has none.
+pub fn web(p: &Page) -> String {
+    let releases = !matches!(p.id, "budget" | "mc");
+    format!("https://github.com/TurboNZL/{}{}", p.repo, if releases { "/releases/latest" } else { "" })
+}
 /// The first package is the one a new install gets.
 pub const KNOWN: &[Known] = &[
     Known { id: "music", name: "TurboMusic", packages: &["app.turbomusic.android", "app.turbomusic.next"], repo: "turbomusic", about: "Your music library" },
@@ -91,6 +124,9 @@ mod tests {
         let j = json!({"tag_name":"v2026.12.166","assets":[{"name":"turbomusic-server-2026.12.166.apk","browser_download_url":format!("{base}s.apk")},{"name":"turbomusic-2026.12.166.apk","browser_download_url":format!("{base}m.apk")}]});
         assert_eq!(release("turbomusic", &j).unwrap(), Release { version: "2026.12.166".into(), url: format!("{base}m.apk") });
         assert!(release("turbomusic", &json!({"tag_name":"v1","assets":[{"name":"turbomusic-1.apk","browser_download_url":"https://evil.example/x.apk"}]})).is_none());
+    }
+    #[test] fn every_phone_app_is_in_the_library() {
+        for k in KNOWN { let p = library(k.id).expect(k.id); assert_eq!((p.name, p.repo, p.about), (k.name, k.repo, k.about)) }
     }
     #[test] fn finds_an_app_by_name() {
         let all: Vec<(String, String)> = [("HERE WeGo", "a"), ("Google Maps", "b"), ("Messages", "c"), ("Phone", "d")].map(|(a, b)| (a.into(), b.into())).to_vec();

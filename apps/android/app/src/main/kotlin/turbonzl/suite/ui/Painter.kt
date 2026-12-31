@@ -107,7 +107,7 @@ private fun rememberAppIcon(name: String) = LocalContext.current.let { c -> reme
 /** Names from the core: its sections and the suite's apps. */
 fun appIcon(name: String) = when (name) {
     "mic" -> R.drawable.ic_mic; "sparkles" -> R.drawable.ic_sparkles; "house" -> R.drawable.ic_house; "car" -> R.drawable.ic_car; "palette" -> R.drawable.ic_palette; "shield" -> R.drawable.ic_shield; "info" -> R.drawable.ic_info
-    "music" -> R.drawable.ic_music; "keep" -> R.drawable.ic_notebook_pen; "pantry" -> R.drawable.ic_shopping_basket; "viewer" -> R.drawable.ic_circle_play; "cut" -> R.drawable.ic_scissors; "box" -> R.drawable.ic_app_window
+    "music" -> R.drawable.ic_music; "keep" -> R.drawable.ic_notebook_pen; "pantry" -> R.drawable.ic_shopping_basket; "viewer" -> R.drawable.ic_circle_play; "cut" -> R.drawable.ic_scissors; "box" -> R.drawable.ic_app_window; "docs" -> R.drawable.ic_notebook_pen; "chat" -> R.drawable.ic_blocks
     else -> R.drawable.ic_blocks
 }
 
@@ -127,6 +127,8 @@ fun does(what: String, value: String?, window: MainActivity? = null) {
         what == "allow:battery" -> screen(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
         what.startsWith("install:") -> Updates.install(what.removePrefix("install:"))
         what.startsWith("tryout:") -> Updates.tryout(what.removePrefix("tryout:"))
+        // only the suite's own project pages
+        what.startsWith("web:https://github.com/TurboNZL/") -> window?.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(what.removePrefix("web:"))))
         what.startsWith("open:") -> window?.packageManager?.getLaunchIntentForPackage(what.removePrefix("open:"))?.let(window::startActivity)
         else -> Store.set(what, value)
     }
