@@ -5,6 +5,7 @@ os.makedirs("shots", exist_ok=True)
 
 def adb(*a, check=True, **k): return subprocess.run(["adb", *a], check=check, capture_output=True, **k).stdout
 def sh(c, check=True): return adb("shell", c, check=check).decode(errors="replace")
+sh("cmd uimode night yes")  # dark, as it is used and shown on the website
 def crash(where):
     log = subprocess.run(["adb", "logcat", "-d", "-b", "crash"], capture_output=True, text=True).stdout
     if APP in log or "turbonzl.suite" in log: sys.exit(f"CRASH before or at {where}\n" + "\n".join(log.splitlines()[:60]))
