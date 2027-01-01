@@ -18,6 +18,7 @@ The hub of the suite on Android: manages the other apps, voice ("Hey Turbo"), an
 | Corrections | Tapping your own words and putting them right teaches a replacement (`fixes.rs`), used on spoken sentences only |
 | Old settings | The Gemini key, home address, boost and small speech model of TurboDroid Auto are taken over once (`Suite.moveIn`). Its files with settings stay untouched |
 | Languages | English is built in; others are `packs/<code>.json` from `main` plus a Vosk model. The apps' own commands are English for now; Gemini bridges that |
+| Updates | `Delta.kt` makes the new APK from the installed one: files the zip lists as unchanged are copied, the rest fetched in ranges, and the result must match the release's SHA-256 or the whole file is downloaded. 2027.1.1 to 2027.1.2 fetches 6.6 MB of 68.6 MB. No blockmap file and no change to any release. The owner does not want the app shrunk for download speed (2027-01-01) |
 | Car | A plain media app. No Car App Library: the owner does not want custom car screens |
 
 ## Gotchas

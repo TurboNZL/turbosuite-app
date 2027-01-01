@@ -43,6 +43,16 @@ object Downloads {
         } }
         if (all > 0 && got != all) throw IOException("The download broke off")
     }
+    /** A release: made from the installed app (`here`) where that works, which fetches only what changed, else all of it. */
+    fun apk(id: String, release: JSONObject, here: String?, to: File) {
+        val url = release.getString("url")
+        val old = here?.let { runCatching { File(Suite.app.packageManager.getApplicationInfo(it, 0).sourceDir) }.getOrNull() }
+        val size = release.optLong("size"); val sum = release.optString("sha256")
+        if (old != null && size > 0 && sum.isNotEmpty()) try {
+            if (Delta.make(old, url, size, sum, to) { Store.facts("busy" to json("id" to id, "percent" to it)) }) return
+        } catch (e: Exception) { android.util.Log.w("TurboSuite", "the whole file instead: ${e.message}") }
+        file(id, url, to)
+    }
 }
 
 /** The speech models, one folder for each: Vosk, which listens along, and for some languages a stronger one that reads the sentence again. */
@@ -149,7 +159,8 @@ object Updates {
             val r = Core.get("release", "id" to id, "json" to JSONObject(Downloads.text("https://api.github.com/repos/TurboNZL/$repo/releases/latest")))
             r.text("error")?.let { throw IOException(it) }
             val f = File(c.cacheDir, "updates/$id.apk")
-            Downloads.file("install:$id", r.getString("url"), f)
+            val here = when (id) { "turbosuite" -> c.packageName; "turbodroid-auto" -> Phone.CAR; else -> r.text("package") }
+            Downloads.apk("install:$id", r, here, f)
             // only an app of the suite may come out of this, whatever the file says it is
             val name = c.packageManager.getPackageArchiveInfo(f.path, 0)?.packageName
             val ours = Core.list("packages").let { a -> List(a.length()) { a.getString(it) } } + c.packageName + Phone.CAR

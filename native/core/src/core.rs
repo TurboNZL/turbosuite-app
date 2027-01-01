@@ -112,7 +112,7 @@ impl Core {
                 let id = text("id");
                 let repo = if id == suite::SELF || id == suite::CAR { suite::SELF_REPO } else { suite::known(&id).map_or("", |k| k.repo) };
                 let (file, end) = match (id.as_str(), self.facts["desktop"] == true) { (suite::CAR, _) => (suite::CAR_FILE, ".apk"), (suite::SELF, true) => (suite::DESKTOP_FILE, ".deb"), _ => (repo, ".apk") };
-                match suite::release(repo, file, end, &q["json"]) { Some(r) => { let v = json!(r); self.releases.insert(id, r); v } None => json!({ "error": "no file for this device in the newest release" }) }
+                match suite::release(repo, file, end, &q["json"]) { Some(r) => { let mut v = json!(r); v["package"] = json!(self.here.iter().find(|(i, _)| *i == id).map(|(_, h)| &h.package)); self.releases.insert(id, r); v } None => json!({ "error": "no file for this device in the newest release" }) }
             }
             // the list of releases in, the descriptions to fetch out
             "tryouts" => { self.tryouts.clear(); json!(tryout::described(&q["json"]).into_iter().map(|(r, url)| json!({ "release": r, "file": url })).collect::<Vec<_>>()) }

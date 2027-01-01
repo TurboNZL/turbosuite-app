@@ -99,18 +99,18 @@ pub fn newer(latest: &str, here: &str) -> bool {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-pub struct Release { pub version: String, pub url: String }
+pub struct Release { pub version: String, pub url: String, /** the file's size and SHA-256 as GitHub has them: what an update made from the installed app is checked against */ pub size: u64, pub sha256: String }
 /// The newest release and its Android file, from GitHub's answer. A repository can carry more than one app: the file is named after the app,
 /// which is mostly the repository's name.
 /// `end`: what kind of file, ".apk" for the phone and ".deb" for a computer.
 pub fn release(repo: &str, file: &str, end: &str, json: &Value) -> Option<Release> {
     let version = json["tag_name"].as_str()?.trim_start_matches('v').to_string();
-    let url = json["assets"].as_array()?.iter().find_map(|a| {
-        let name = a["name"].as_str()?;
-        let rest = name.strip_prefix(file)?.strip_prefix('-')?;
-        (name.ends_with(end) && rest.starts_with(|c: char| c.is_ascii_digit())).then(|| a["browser_download_url"].as_str()).flatten()
+    let asset = json["assets"].as_array()?.iter().find(|a| {
+        let name = a["name"].as_str().unwrap_or("");
+        name.strip_prefix(file).and_then(|r| r.strip_prefix('-')).is_some_and(|rest| name.ends_with(end) && rest.starts_with(|c: char| c.is_ascii_digit()))
     })?;
-    url.starts_with(&format!("https://github.com/TurboNZL/{repo}/releases/download/")).then(|| Release { version, url: url.into() })
+    let url = asset["browser_download_url"].as_str()?;
+    url.starts_with(&format!("https://github.com/TurboNZL/{repo}/releases/download/")).then(|| Release { version, url: url.into(), size: asset["size"].as_u64().unwrap_or(0), sha256: asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).unwrap_or("").into() })
 }
 
 /// The app somebody means by a name: exact, then the start of it, then any of its words.
@@ -130,7 +130,7 @@ mod tests {
     #[test] fn picks_the_phone_app() {
         let base = "https://github.com/TurboNZL/turbomusic/releases/download/v1/";
         let j = json!({"tag_name":"v2026.12.166","assets":[{"name":"turbomusic-server-2026.12.166.apk","browser_download_url":format!("{base}s.apk")},{"name":"turbomusic-2026.12.166.apk","browser_download_url":format!("{base}m.apk")}]});
-        assert_eq!(release("turbomusic", "turbomusic", ".apk", &j).unwrap(), Release { version: "2026.12.166".into(), url: format!("{base}m.apk") });
+        assert_eq!(release("turbomusic", "turbomusic", ".apk", &j).unwrap(), Release { version: "2026.12.166".into(), url: format!("{base}m.apk"), size: 0, sha256: "".into() });
         assert!(release("turbomusic", "turbomusic", ".apk", &json!({"tag_name":"v1","assets":[{"name":"turbomusic-1.apk","browser_download_url":"https://evil.example/x.apk"}]})).is_none());
     }
     #[test] fn the_two_apps_of_one_release() {
