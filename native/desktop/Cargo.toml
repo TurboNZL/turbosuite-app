@@ -1,0 +1,32 @@
+[package]
+name = "turbosuite-desktop"
+version = "0.1.0"
+edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
+publish = false
+description = "TurboSuite on a Linux computer: the same core as the phone, with its own window, microphone and voice."
+
+[[bin]]
+name = "turbosuite"
+path = "src/main.rs"
+
+[dependencies]
+egui = "0.38.1"
+serde_json = { version = "1", features = ["preserve_order"] }
+turbosuite-core = { path = "../core" }
+turbo-egui = { path = "../egui-kit" }
+turbo-egui-paint = { path = "../egui-paint" }
+turbo-screens = { path = "../screens" }
+libloading = "0.8"
+sherpa-onnx = "2.0.4"
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+sha2 = "0.10"
+zip = { version = "6", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[workspace]

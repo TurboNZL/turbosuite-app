@@ -53,6 +53,8 @@ pub const SELF_REPO: &str = "turbosuite-app";
 /// TurboDroid Auto, the car-only app that goes with this one. Released beside it, under the same version.
 pub const CAR: &str = "car";
 pub const CAR_PACKAGE: &str = "turbonzl.turbodroidauto.car";
+/// What the computer's package is called in a release.
+pub const DESKTOP_FILE: &str = "turbosuite-desktop";
 pub const CAR_FILE: &str = "turbodroid-auto";
 
 pub fn known(id: &str) -> Option<&'static Known> { KNOWN.iter().find(|k| k.id == id) }
@@ -100,12 +102,13 @@ pub fn newer(latest: &str, here: &str) -> bool {
 pub struct Release { pub version: String, pub url: String }
 /// The newest release and its Android file, from GitHub's answer. A repository can carry more than one app: the file is named after the app,
 /// which is mostly the repository's name.
-pub fn release(repo: &str, file: &str, json: &Value) -> Option<Release> {
+/// `end`: what kind of file, ".apk" for the phone and ".deb" for a computer.
+pub fn release(repo: &str, file: &str, end: &str, json: &Value) -> Option<Release> {
     let version = json["tag_name"].as_str()?.trim_start_matches('v').to_string();
     let url = json["assets"].as_array()?.iter().find_map(|a| {
         let name = a["name"].as_str()?;
         let rest = name.strip_prefix(file)?.strip_prefix('-')?;
-        (name.ends_with(".apk") && rest.starts_with(|c: char| c.is_ascii_digit())).then(|| a["browser_download_url"].as_str()).flatten()
+        (name.ends_with(end) && rest.starts_with(|c: char| c.is_ascii_digit())).then(|| a["browser_download_url"].as_str()).flatten()
     })?;
     url.starts_with(&format!("https://github.com/TurboNZL/{repo}/releases/download/")).then(|| Release { version, url: url.into() })
 }
@@ -127,14 +130,14 @@ mod tests {
     #[test] fn picks_the_phone_app() {
         let base = "https://github.com/TurboNZL/turbomusic/releases/download/v1/";
         let j = json!({"tag_name":"v2026.12.166","assets":[{"name":"turbomusic-server-2026.12.166.apk","browser_download_url":format!("{base}s.apk")},{"name":"turbomusic-2026.12.166.apk","browser_download_url":format!("{base}m.apk")}]});
-        assert_eq!(release("turbomusic", "turbomusic", &j).unwrap(), Release { version: "2026.12.166".into(), url: format!("{base}m.apk") });
-        assert!(release("turbomusic", "turbomusic", &json!({"tag_name":"v1","assets":[{"name":"turbomusic-1.apk","browser_download_url":"https://evil.example/x.apk"}]})).is_none());
+        assert_eq!(release("turbomusic", "turbomusic", ".apk", &j).unwrap(), Release { version: "2026.12.166".into(), url: format!("{base}m.apk") });
+        assert!(release("turbomusic", "turbomusic", ".apk", &json!({"tag_name":"v1","assets":[{"name":"turbomusic-1.apk","browser_download_url":"https://evil.example/x.apk"}]})).is_none());
     }
     #[test] fn the_two_apps_of_one_release() {
         let base = "https://github.com/TurboNZL/turbosuite-app/releases/download/v1/";
         let j = json!({"tag_name":"v1","assets":[{"name":"turbodroid-auto-1-android.apk","browser_download_url":format!("{base}c.apk")},{"name":"turbosuite-app-1-android.apk","browser_download_url":format!("{base}s.apk")}]});
-        assert_eq!(release(SELF_REPO, SELF_REPO, &j).unwrap().url, format!("{base}s.apk"));
-        assert_eq!(release(SELF_REPO, CAR_FILE, &j).unwrap().url, format!("{base}c.apk"));
+        assert_eq!(release(SELF_REPO, SELF_REPO, ".apk", &j).unwrap().url, format!("{base}s.apk"));
+        assert_eq!(release(SELF_REPO, CAR_FILE, ".apk", &j).unwrap().url, format!("{base}c.apk"));
     }
     #[test] fn every_phone_app_is_in_the_library() {
         for k in KNOWN { let p = library(k.id).expect(k.id); assert_eq!((p.name, p.repo, p.about), (k.name, k.repo, k.about)) }

@@ -25,6 +25,9 @@ fn progress(c: &Core, id: &str) -> Option<Value> {
     (t["id"] == id).then(|| bad(t["text"].as_str().unwrap_or("That did not work")))
 }
 
+/// What TurboSuite runs on, as it is called. The app around the core says `desktop` on a computer.
+fn machine(c: &Core) -> &'static str { if fact(c, "desktop") { "computer" } else { "phone" } }
+
 fn language(c: &Core) -> Vec<Value> {
     let options: Vec<Value> = c.index.as_array().into_iter().flatten().map(|l| {
         let code = l["code"].as_str().unwrap_or("");
@@ -35,7 +38,7 @@ fn language(c: &Core) -> Vec<Value> {
     let better = c.better().filter(|_| !fact(c, "better_ready"));
     if !fact(c, "speech_ready") || better.is_some() {
         let mb = better.map_or(0, |b| b.mb) + if fact(c, "speech_ready") { 0 } else { c.pack.speech.mb };
-        rows.push(note(format!("TurboSuite listens on the phone itself. That needs a download of about {mb} MB, once.")));
+        rows.push(note(format!("TurboSuite listens on the {} itself. That needs a download of about {mb} MB, once.", machine(c))));
         match progress(c, "speech") { Some(p) => { if c.facts["busy"]["id"] != "speech" { rows.push(button("Try again", "speech", true)) } rows.push(p) } None => rows.push(button("Download", "speech", true)) }
     }
     if c.set.language != "en" { rows.push(note("The apps' own commands are in English for now. In this language Gemini passes them on.")) }
@@ -187,8 +190,60 @@ fn car(c: &Core) -> Value {
     page("In the car", s)
 }
 
+fn understanding(c: &Core) -> Vec<Value> {
+    if c.pack.better.is_empty() { return vec![] }
+    let mut o = vec![json!({ "id": "", "label": "Quick" })];
+    o.extend(c.pack.better.iter().map(|b| json!({ "id": b.id, "label": format!("{} · {} MB", if b.id == "best" { "Best" } else { "Good" }, b.mb) })));
+    vec![json!({ "kind": "pick", "id": "better", "label": "Understanding", "value": c.set.better, "options": o }),
+        note(format!("Good and Best read each sentence a second time with a stronger model, still on the {0}. With an accent they make far fewer mistakes. Best needs a {0} with memory to spare and answers a little later.", machine(c)))]
+}
+fn learned(c: &Core) -> Vec<Value> {
+    let mut r = vec![note("Did it hear you wrong? Tap your words in the conversation and put them right: it does what you meant, and remembers.")];
+    r.extend(c.set.fixes.iter().enumerate().rev().map(|(i, f)| button(format!("Forget \"{}\" is \"{}\"", f.heard, f.meant), format!("unlearn:{i}"), false)));
+    r
+}
+fn wake(c: &Core, about: &str) -> Value { toggle("wake", &format!("Listen for \"{}\"", spoken(&c.pack.wake.phrase)), c.set.wake, about) }
+fn key_conversation(c: &Core) -> Vec<Value> {
+    vec![section("Key", gemini(c)), section("Conversation", vec![note("Gemini remembers the last few questions for ten minutes."), button("Forget them now", "clear", false)])]
+}
+
+/// The pages that are different on a computer. There is no car, Android's permissions or APKs there, and the other apps are fetched from their own pages.
+fn desktop(c: &Core, id: &str) -> Option<Value> {
+    let s = &c.set;
+    Some(match id {
+        "welcome" => page("Welcome to TurboSuite", vec![section("Speech", language(c)), section("Gemini", gemini(c)), section("", vec![button("Start", "welcomed", true)])]),
+        "apps" => {
+            let mut all = vec![section("The suite", suite::LIBRARY.iter().map(|p| link(format!("lib:{}", p.id), p.id, p.name, format!("{} · {}", p.about, p.on))).collect())];
+            let mut u = vec![note(format!("TurboSuite {}", c.facts["version"].as_str().unwrap_or("?")))];
+            if let Some(r) = c.update(suite::SELF) { u.push(button(format!("Update to {}", r.version), "install:suite", true)) }
+            if let Some(p) = progress(c, "check") { u.push(p) }
+            u.push(button("Check for updates", "check", false));
+            all.push(section("This app", u));
+            page("Apps", all)
+        }
+        "settings" => page("Settings", vec![section("", vec![
+            link("voice", "mic", "Listening", "Wake word, language, microphone"), link("gemini", "sparkles", "Gemini", if s.gemini_key.is_empty() { "Off" } else { "Its key" }),
+            link("look", "palette", "Look", "Style and colours"), link("about", "info", "About", "Version and licences")])]),
+        "voice" => {
+            let mut l = language(c);
+            l.extend(understanding(c));
+            page("Listening", vec![
+                section("Wake word", vec![wake(c, "Everything is heard on the computer itself, while TurboSuite is open.")]),
+                section("Language", l),
+                section("What it learned from you", learned(c)),
+                section("Microphone", vec![json!({ "kind": "level", "id": "gain", "label": "Boost", "value": s.gain, "from": 1.0, "to": 8.0, "steps": 14, "text": format!("{}×", (s.gain * 10.0).round() / 10.0) })]),
+                section("Answers", vec![toggle("speak_typed", "Read answers aloud when I type", s.speak_typed, "What you ask by voice is always answered aloud.")])])
+        }
+        "gemini" => page("Gemini", key_conversation(c)),
+        "about" => page("About", vec![section("TurboSuite", vec![note(format!("Version {}", c.facts["version"].as_str().unwrap_or("?")))]),
+            section("Made with", vec![note("Speech recognition: Vosk and sherpa-onnx (Apache 2.0), and the Parakeet models by NVIDIA and Suno.ai (CC BY 4.0), converted to ONNX. egui (MIT or Apache 2.0). Lucide icons (ISC). Geist and Albert Sans (OFL)."), note("TurboSuite is licensed under the PolyForm Noncommercial License 1.0.0.")])]),
+        _ => return None,
+    })
+}
+
 pub fn screen(c: &Core, id: &str) -> Value {
     let s = &c.set;
+    if fact(c, "desktop") { if let Some(page) = desktop(c, id) { return page } }
     if let Some(id) = id.strip_prefix("app:") { return app(c, id) }
     if let Some(p) = id.strip_prefix("lib:").and_then(suite::library) { return elsewhere(p) }
     if let Some(package) = id.strip_prefix("try:") { return tried(c, package) }
@@ -226,18 +281,11 @@ pub fn screen(c: &Core, id: &str) -> Value {
             link("permissions", "shield", "Permissions", if fact(c, "mic") && fact(c, "overlay") { "All set" } else { "Something is missing" }), link("about", "info", "About", c.update(suite::SELF).map_or("Version, updates, licences".into(), |r| format!("Update to {}", r.version)))].into_iter().map(|mut l| { if l["id"] == "about" && c.update(suite::SELF).is_some() { l["badge"] = json!("Update") } l }).collect())]),
         "voice" => {
             let mut l = language(c);
-            if !c.pack.better.is_empty() {
-                let mut o = vec![json!({ "id": "", "label": "Quick" })];
-                o.extend(c.pack.better.iter().map(|b| json!({ "id": b.id, "label": format!("{} · {} MB", if b.id == "best" { "Best" } else { "Good" }, b.mb) })));
-                l.push(json!({ "kind": "pick", "id": "better", "label": "Understanding", "value": s.better, "options": o }));
-                l.push(note("Good and Best read each sentence a second time with a stronger model, still on the phone. With an accent they make far fewer mistakes. Best needs a phone with memory to spare and answers a little later."));
-            }
-            let mut learned = vec![note("Did it hear you wrong? Tap your words in the conversation and put them right: it does what you meant, and remembers.")];
-            learned.extend(s.fixes.iter().enumerate().rev().map(|(i, f)| button(format!("Forget \"{}\" is \"{}\"", f.heard, f.meant), format!("unlearn:{i}"), false)));
+            l.extend(understanding(c));
             page("Listening", vec![
-                section("Wake word", vec![toggle("wake", &format!("Listen for \"{}\"", spoken(&c.pack.wake.phrase)), s.wake, "Everything is heard on the phone itself. A notification shows while it listens."), note("Android only lets this start while TurboSuite is on the screen: open the app once after restarting the phone.")]),
+                section("Wake word", vec![wake(c, "Everything is heard on the phone itself. A notification shows while it listens."), note("Android only lets this start while TurboSuite is on the screen: open the app once after restarting the phone.")]),
                 section("Language", l),
-                section("What it learned from you", learned),
+                section("What it learned from you", learned(c)),
                 section("Microphone", vec![json!({ "kind": "level", "id": "gain", "label": "Boost", "value": s.gain, "from": 1.0, "to": 8.0, "steps": 14, "text": format!("{}×", (s.gain * 10.0).round() / 10.0) }), toggle("duck", "Turn music down while it listens and talks", s.duck, "")]),
                 section("Answers", vec![toggle("speak_typed", "Read answers aloud when I type", s.speak_typed, "What you ask by voice is always answered aloud.")])])
         }

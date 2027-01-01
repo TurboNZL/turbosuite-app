@@ -247,3 +247,13 @@ fn call(c: &str) -> Value { json!({ "candidates": [{ "content": { "role": "model
     p.set("connect:music", json!(true));
     assert_eq!(mode(&mut p), "off");
 }
+#[test] fn a_computer_has_its_own_pages() {
+    let mut p = Phone::new("desktop");
+    p.ask("facts", json!({ "desktop": true, "version": "2027.1.1" }));
+    let text = ["welcome", "apps", "settings", "voice", "gemini", "look", "about", "lib:music"].map(|id| p.ask("screen", json!({ "id": id })).to_string()).join("\n");
+    for android in ["Android asks", "TurboDroid", "on the phone", "allow:", "Home address", "A notification"] { assert!(!text.contains(android), "a computer's pages say \"{android}\"") }
+    let assets: Vec<Value> = ["turbosuite-app-2027.1.2-android.apk", "turbosuite-desktop-2027.1.2-linux.deb"].iter().map(|n| json!({ "name": n, "browser_download_url": format!("https://github.com/TurboNZL/turbosuite-app/releases/download/v2027.1.2/{n}") })).collect();
+    let r = json!({ "tag_name": "v2027.1.2", "assets": assets });
+    assert!(p.ask("release", json!({ "id": "suite", "json": r }))["url"].as_str().unwrap().ends_with(".deb"));
+    assert!(p.ask("screen", json!({ "id": "apps" })).to_string().contains("Update to 2027.1.2"));
+}

@@ -1,7 +1,7 @@
 {
-  "engine": { "repo": "TurboNZL/turboengine", "ref": "191ea97" },
-  "modules": ["compose-kit", "logos", "release-pipeline"],
+  "engine": { "repo": "TurboNZL/turboengine", "ref": "97df5f8" },
+  "modules": ["compose-kit", "logos", "release-pipeline", "screens", "egui-kit", "egui-paint"],
   "themes": "on",
   "moved": {},
-  "notes": "Android only. The kit in apps/android/kit is the engine's, unchanged: change it there. It replaced TurboDroid Auto (a GPL fork of Dicio): nothing of that fork may be copied into here."
+  "notes": "The kit in apps/android/kit is the engine's, unchanged, as of 191ea97; screens, egui-kit and egui-paint (the computer) are as of the ref above. Change them there. It replaced TurboDroid Auto (a GPL fork of Dicio): nothing of that fork may be copied into here."
 }

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=TurboSuite
+Comment=Talk to your computer, on your computer
+Exec=turbosuite
+Icon=turbosuite
+Categories=Utility;
+Terminal=false

@@ -28,6 +28,8 @@ jobs:
           last=$(git tag -l "v${prefix}*" | sed "s/^v${prefix}//" | sort -n | tail -1)
           echo "version=${prefix}$(( ${last:-0} + 1 ))" | tee -a "$GITHUB_OUTPUT"
       - run: cd native && cargo test --locked
+      - name: The shared screens are the engine's
+        run: node scripts/screens-gate.mjs
       - name: The languages are up to date
         run: node scripts/make-packs.mjs && git diff --exit-code --stat -- packs
   android:
@@ -70,6 +72,30 @@ jobs:
           ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out, retention-days: 3 }
+  desktop:
+    name: Computer
+    needs: core
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            native/desktop/target
+          key: desktop-${{ hashFiles('native/desktop/Cargo.lock') }}
+      - name: Test and build
+        env: { TURBOSUITE_VERSION: '${{ needs.core.outputs.version }}' }
+        run: cd native/desktop && cargo test --release --locked && cargo build --release --locked
+      - run: scripts/package-desktop.sh '${{ needs.core.outputs.version }}' out
+      - name: Install it as a person would, and open it
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb mesa-vulkan-drivers ./out/*.deb
+          code=0; XDG_DATA_HOME="$RUNNER_TEMP/data" xvfb-run -a timeout 20 turbosuite || code=$?
+          [ "$code" = 124 ] || { echo "::error::TurboSuite closed by itself ($code)"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with: { name: deb, path: out, retention-days: 3 }
   emulator:
     name: Use it
     needs: android
@@ -102,7 +128,7 @@ jobs:
         with: { name: shots, path: shots, retention-days: 7 }
   release:
     name: Release
-    needs: [core, android, emulator]
+    needs: [core, android, desktop, emulator]
     if: needs.android.outputs.signed == 'yes'
     runs-on: ubuntu-latest
     permissions:
@@ -112,6 +138,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { name: apk }
+      - uses: actions/download-artifact@v4
+        with: { name: deb }
       - run: |
           TAG='v${{ needs.core.outputs.version }}'
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes ./turbosuite-app-*-android.apk ./turbodroid-auto-*-android.apk
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes ./turbosuite-app-*-android.apk ./turbodroid-auto-*-android.apk ./turbosuite-desktop-*-linux.deb

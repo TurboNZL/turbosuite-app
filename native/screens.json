@@ -1,0 +1,5 @@
+{
+  "icons": ["Mic", "Sparkles", "House", "Car", "Palette", "Shield", "Info", "LayoutGrid", "MessageCircle", "Settings", "Music", "NotebookPen", "ShoppingBasket", "CirclePlay", "Scissors", "AppWindow", "Blocks", "Square", "Download", "ExternalLink"],
+  "own": {},
+  "copies": ["screens", "egui-kit", "egui-paint"]
+}
