@@ -27,7 +27,10 @@ object Phone {
     private val pm: PackageManager get() = app.packageManager
 
     fun allowed(p: String) = app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+    /** TurboDroid Auto, the car-only app (apps/android/car) */
+    const val CAR = "turbonzl.turbodroidauto.car"
     fun permissions() = Store.facts(
+        "car_version" to runCatching { pm.getPackageInfo(CAR, 0).versionName }.getOrNull(),
         "mic" to allowed(Manifest.permission.RECORD_AUDIO), "notify" to (Build.VERSION.SDK_INT < 33 || allowed(Manifest.permission.POST_NOTIFICATIONS)),
         "overlay" to Settings.canDrawOverlays(app), "battery" to app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName),
         "version" to BuildConfig.VERSION_NAME, "speech_ready" to Speech.ready(), "better_ready" to Speech.betterReady())

@@ -22,6 +22,8 @@ for a in apks: say("fetched signer " + a, signer(a))
 r = subprocess.run(["adb", "install-multiple", "-r", "-i", "com.android.vending", *apks], capture_output=True, text=True); say("install", r.stdout + r.stderr)
 say("now", sh(f"dumpsys package {GEAR} | grep -E 'versionName|flags=' | head", check=False))
 adb("install", "-r", "out/emulator.apk")
+# the car's own app, as it comes from TurboSuite
+adb("install", "-r", "out/car.apk")
 APPF = "turbonzl.suite.ui.MainActivity"
 sh(f"am start -W -n {APP}/{APPF}"); time.sleep(5)
 for p in ("RECORD_AUDIO", "POST_NOTIFICATIONS"): sh(f"pm grant {APP} android.permission.{p}")
@@ -84,4 +86,7 @@ map_view(); car("3-map-before")
 song("new"); open_app(); tell("tap 785 645", 16); car("4-app-after")
 map_view(); car("5-map-after")
 tell("tap 1095 662", 3); car("6-talk-pressed")
+# the microphone, asked for by TurboSuite while only the car's app is on the car's screen
+mic = sh("logcat -d -s TurboSuite | grep 'mic in the car'", check=False); say("mic", mic)
 screen("phone-end"); say("dhu", open("shots/dhu.log").read()[-600:])
+if "silenced=false" not in mic: raise SystemExit("the car does not get the microphone through to TurboSuite")

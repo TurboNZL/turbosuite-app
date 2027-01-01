@@ -16,7 +16,10 @@ import turbonzl.suite.Ear
 import turbonzl.suite.R
 import turbonzl.suite.Store
 
-/** TurboDroid Auto: a media app to the car. It has a talk button, and shows what TurboMusic plays when that is connected. */
+/**
+ * What the car shows: a player with a talk button, and what TurboMusic plays when that is connected. Android Auto does not see this service;
+ * it sees the TurboDroid Auto app (apps/android/car), which passes this through and is the only one allowed to bind here.
+ */
 class CarService : MediaBrowserService() {
     private companion object { const val TALK = "turbonzl.suite.TALK"; const val LISTEN = "listen"; const val MUSIC = "tm:" /* their own ids follow it */ }
     private lateinit var session: MediaSession
@@ -60,8 +63,19 @@ class CarService : MediaBrowserService() {
         busy = true
         show("TurboSuite", "Listening…", PlaybackState.STATE_PLAYING)
         main.removeCallbacks(back); main.postDelayed(back, 9000)
+        if (BuildConfig.DEBUG && java.io.File(filesDir, "test.car").exists()) hearsTheCar()
         Ear.listen()
     }
+    /** The car test: says whether Android would give this app the sound of the microphone, asked for from behind the car's app. */
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun hearsTheCar() = Thread {
+        runCatching {
+            val mic = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, 32000)
+            mic.startRecording(); mic.read(ShortArray(8000), 0, 8000)
+            android.util.Log.i("TurboSuite", "mic in the car: silenced=${mic.activeRecordingConfiguration?.isClientSilenced}")
+            mic.stop(); mic.release()
+        }.onFailure { android.util.Log.i("TurboSuite", "mic in the car: $it") }
+    }.start()
     private val back = Runnable { busy = false; mirror() }
 
     private fun mirror() {

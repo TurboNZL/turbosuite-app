@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "turbosuite-app"
-include(":app", ":kit")
+include(":app", ":car", ":kit")

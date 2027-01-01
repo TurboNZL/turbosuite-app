@@ -88,7 +88,7 @@ impl Core {
     pub fn allowed(&self, id: &str) -> Allowed { self.set.apps.get(id).cloned().unwrap_or_default() }
     /// The newer version of an app that is here, when there is one. `suite` is this app itself.
     pub fn update(&self, id: &str) -> Option<&Release> {
-        let here = if id == suite::SELF { self.facts["version"].as_str()? } else { &self.here.iter().find(|(i, _)| i == id)?.1.version };
+        let here = if id == suite::SELF { self.facts["version"].as_str()? } else if id == suite::CAR { self.facts["car_version"].as_str()? } else { &self.here.iter().find(|(i, _)| i == id)?.1.version };
         self.releases.get(id).filter(|r| suite::newer(&r.version, here))
     }
     pub fn better(&self) -> Option<&crate::pack::Model> { self.pack.better.iter().find(|b| b.id == self.set.better) }
@@ -110,8 +110,9 @@ impl Core {
             "shared" => { let t = text("text"); if t.is_empty() { self.shared.remove(&text("app")); } else { self.shared.insert(text("app"), t.chars().take(40_000).collect()); } json!({}) }
             "release" => {
                 let id = text("id");
-                let repo = if id == suite::SELF { suite::SELF_REPO } else { suite::known(&id).map_or("", |k| k.repo) };
-                match suite::release(repo, &q["json"]) { Some(r) => { let v = json!(r); self.releases.insert(id, r); v } None => json!({ "error": "no Android file in the newest release" }) }
+                let repo = if id == suite::SELF || id == suite::CAR { suite::SELF_REPO } else { suite::known(&id).map_or("", |k| k.repo) };
+                let file = if id == suite::CAR { suite::CAR_FILE } else { repo };
+                match suite::release(repo, file, &q["json"]) { Some(r) => { let v = json!(r); self.releases.insert(id, r); v } None => json!({ "error": "no Android file in the newest release" }) }
             }
             // the list of releases in, the descriptions to fetch out
             "tryouts" => { self.tryouts.clear(); json!(tryout::described(&q["json"]).into_iter().map(|(r, url)| json!({ "release": r, "file": url })).collect::<Vec<_>>()) }
@@ -127,7 +128,7 @@ impl Core {
                 let fits = tryout::fits(q["code"].as_u64().unwrap_or(0), &text("cert"), here);
                 if text("package") != text("wanted") || !tryout::ours(&text("package")) { json!({ "error": "The file is not what it should be" }) } else if fits.can() { json!({}) } else { json!({ "error": fits.long() }) }
             }
-            "repos" => json!(suite::KNOWN.iter().map(|k| (k.id, k.repo)).chain([(suite::SELF, suite::SELF_REPO)]).map(|(id, r)| json!({ "id": id, "repo": r })).collect::<Vec<_>>()),
+            "repos" => json!(suite::KNOWN.iter().map(|k| (k.id, k.repo)).chain([(suite::SELF, suite::SELF_REPO), (suite::CAR, suite::SELF_REPO)]).map(|(id, r)| json!({ "id": id, "repo": r })).collect::<Vec<_>>()),
             "packages" => json!(suite::KNOWN.iter().flat_map(|k| k.packages).collect::<Vec<_>>()),
             "pack" => match Pack::read(&text("json")) {
                 Ok(p) if p.code == text("code") => match std::fs::write(self.pack_file(&p.code), text("json")) { Ok(_) => json!({ "speech": p.speech.url }), Err(e) => json!({ "error": e.to_string() }) },
@@ -145,8 +146,12 @@ impl Core {
         }
     }
 
-    /// The pairing in force: what was chosen, while TurboMusic is connected and is a version that knows about pairing.
-    pub fn pairing(&self) -> &str { if self.allowed("music").connected && self.facts["music_pairs"] == true { &self.set.pairing } else { "off" } }
+    /// The pairing in force: what was chosen, while TurboMusic is connected and is a version that knows about pairing. "instead" also needs
+    /// TurboDroid Auto: without it TurboMusic would leave the car with nowhere else to play.
+    pub fn pairing(&self) -> &str {
+        let on = self.allowed("music").connected && self.facts["music_pairs"] == true && (self.set.pairing != "instead" || self.facts["car_version"].is_string());
+        if on { &self.set.pairing } else { "off" }
+    }
 
     fn state(&self) -> Value {
         let s = &self.set;

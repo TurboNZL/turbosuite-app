@@ -134,7 +134,7 @@ fn app(c: &Core, id: &str) -> Value {
             if id == "music" && a.connected && fact(c, "music_pairs") {
                 s.push(section("In the car", vec![
                     toggle("pair:inside", "Talk button in TurboMusic", c.pairing() == "inside", "TurboMusic's screen in the car gets TurboSuite's talk button, and stays TurboMusic's."),
-                    toggle("pair:instead", "TurboMusic inside TurboSuite", c.pairing() == "instead", "TurboMusic leaves the car's list of apps. You play it from TurboSuite's screen.")]));
+                    if c.facts["car_version"].is_string() { toggle("pair:instead", "TurboMusic inside TurboDroid Auto", c.pairing() == "instead", "TurboMusic leaves the car's list of apps. You play it from TurboDroid Auto's screen.") } else { link("car", "car", "TurboMusic inside TurboDroid Auto", "Install TurboDroid Auto first") }]));
             }
             s.push(section("You can say", h.commands.iter().map(|k| { let mut v = json!({ "kind": "say", "label": spoken(&k.texts[0]) }); if k.private { v["note"] = json!("Stays on this phone. Gemini cannot ask for it.") } v }).collect()));
         }
@@ -169,6 +169,24 @@ fn spoken(s: &str) -> String {
     c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
 }
 
+/// TurboDroid Auto is an app of its own: installed from here, by whoever wants the car.
+fn car(c: &Core) -> Value {
+    let mut r = vec![note("TurboDroid Auto is a small app of its own that puts TurboSuite in Android Auto, with a talk button. With TurboMusic connected it shows what is playing too.")];
+    match c.facts["car_version"].as_str() {
+        Some(v) => {
+            r.push(note(format!("Installed, version {v}.")));
+            if let Some(u) = c.update(suite::CAR) { r.push(button(format!("Update to {}", u.version), "install:car", true)) }
+        }
+        None => r.push(button("Install TurboDroid Auto", "install:car", true)),
+    }
+    if let Some(p) = progress(c, "install:car") { r.push(p) }
+    let mut s = vec![section("TurboDroid Auto", r)];
+    if !c.facts["car_version"].is_null() {
+        s.push(section("", vec![toggle("car_mark", "Mark what was asked in the car", c.set.car_mark, "Those questions are shown in blue."), note("Not in the list of apps? In Android Auto's settings, tap the version ten times, then turn on Unknown sources in the developer settings.")]));
+    }
+    page("In the car", s)
+}
+
 pub fn screen(c: &Core, id: &str) -> Value {
     let s = &c.set;
     if let Some(id) = id.strip_prefix("app:") { return app(c, id) }
@@ -193,6 +211,9 @@ pub fn screen(c: &Core, id: &str) -> Value {
             if !off.is_empty() { all.push(section("More from the suite", off.iter().map(|i| app_row(c, i)).collect())) }
             let other: Vec<Value> = suite::LIBRARY.iter().filter(|p| suite::known(p.id).is_none() && !c.here.iter().any(|(h, _)| h == p.id)).map(|p| link(format!("lib:{}", p.id), p.id, p.name, format!("{} · {}", p.about, p.on))).collect();
             if !other.is_empty() { all.push(section("For computers and the web", other)) }
+            let mut add = link("car", "car", "TurboDroid Auto", if c.facts["car_version"].is_null() { "TurboSuite in Android Auto · Not installed" } else { "TurboSuite in Android Auto · Installed" });
+            if c.update(suite::CAR).is_some() { add["badge"] = json!("Update") }
+            all.push(section("Add-ons", vec![add]));
             if !c.tryouts.is_empty() { all.push(section("Try-outs", c.tryouts.iter().map(|t| try_row(c, t)).collect())) }
             let mut u = vec![button("Check for updates", "check", false)];
             if let Some(p) = progress(c, "check") { u.insert(0, p) }
@@ -222,7 +243,7 @@ pub fn screen(c: &Core, id: &str) -> Value {
         }
         "gemini" => page("Gemini", vec![section("Key", gemini(c)), section("Your apps", vec![toggle("gemini_apps", "Let Gemini use connected apps", s.gemini_apps, "It can add a task or play a song when you ask in your own words. It can never have your notes or tasks read out."), note("Whether it may look into an app is set for each app, on the app's own page.")]), section("Conversation", vec![note("Gemini remembers the last few questions for ten minutes."), button("Forget them now", "clear", false)])]),
         "places" => page("Places", vec![section("Home", home(c))]),
-        "car" => page("In the car", vec![section("TurboDroid Auto", vec![note("TurboSuite shows up in Android Auto as a media app, with a talk button. With TurboMusic connected it shows what is playing too."), toggle("car_mark", "Mark what was asked in the car", s.car_mark, "Those questions are shown in blue."), note("Not in the list of apps? In Android Auto's settings, tap the version ten times, then turn on Unknown sources in the developer settings.")])]),
+        "car" => car(c),
         "look" => page("Look", vec![section("Style and colours", vec![json!({ "kind": "look", "id": "look", "style": s.style, "palette": s.palette, "follow": s.follow })])]),
         "permissions" => page("Permissions", vec![section("", permissions(c, true))]),
         "about" => {

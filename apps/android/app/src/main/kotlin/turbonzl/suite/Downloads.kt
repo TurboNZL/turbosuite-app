@@ -148,11 +148,11 @@ object Updates {
             val repo = Core.list("repos").each { it }.first { it.getString("id") == id }.getString("repo")
             val r = Core.get("release", "id" to id, "json" to JSONObject(Downloads.text("https://api.github.com/repos/TurboNZL/$repo/releases/latest")))
             r.text("error")?.let { throw IOException(it) }
-            val f = File(c.cacheDir, "updates/$repo.apk")
+            val f = File(c.cacheDir, "updates/$id.apk")
             Downloads.file("install:$id", r.getString("url"), f)
             // only an app of the suite may come out of this, whatever the file says it is
             val name = c.packageManager.getPackageArchiveInfo(f.path, 0)?.packageName
-            val ours = Core.list("packages").let { a -> List(a.length()) { a.getString(it) } } + c.packageName
+            val ours = Core.list("packages").let { a -> List(a.length()) { a.getString(it) } } + c.packageName + Phone.CAR
             if (name !in ours) { f.delete(); throw IOException("The file is not what it should be") }
             offer(f)
         }

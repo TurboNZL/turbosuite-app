@@ -19,8 +19,8 @@ jobs:
       - name: The app for the emulator
         run: |
           scripts/get-sherpa.sh && scripts/build-native.sh x86_64
-          gradle -p apps/android :app:assembleDebug -PappVersion=2026.12.999 -Pabis=x86_64
-          mkdir -p out && cp apps/android/app/build/outputs/apk/debug/app-debug.apk out/emulator.apk
+          gradle -p apps/android :app:assembleDebug :car:assembleDebug -PappVersion=2026.12.999 -Pabis=x86_64
+          mkdir -p out && cp apps/android/app/build/outputs/apk/debug/app-debug.apk out/emulator.apk && cp apps/android/car/build/outputs/apk/debug/car-debug.apk out/car.apk
       - name: Start an Android 14 emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

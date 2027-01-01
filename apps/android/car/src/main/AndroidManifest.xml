@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- TurboSuite's own, given only to apps signed with its key -->
+    <uses-permission android:name="turbonzl.suite.permission.CAR" />
+    <queries><package android:name="turbonzl.turbodroidauto.android" /></queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/car_name">
+
+        <!-- tells Android Auto that this is a media app -->
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <meta-data android:name="androidx.car.app.TintableAttributionIcon" android:resource="@drawable/ic_mark" />
+
+        <service android:name=".CarProxy" android:exported="true" android:icon="@mipmap/ic_launcher" android:label="@string/car_name">
+            <intent-filter><action android:name="android.media.browse.MediaBrowserService" /></intent-filter>
+        </service>
+    </application>
+</manifest>

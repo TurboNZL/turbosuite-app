@@ -4,7 +4,7 @@ One Android app for the whole suite: it installs and updates TurboMusic, TurboKe
 
 - **Say "Hey Turbo".** Speech is recognised on the phone itself. No sound leaves it.
 - **Your apps, by voice.** An app is only touched after you connect it. Each one says what it can do (`docs/HOOKS.md`).
-- **TurboDroid Auto.** In Android Auto it is a media app with a talk button that shows what TurboMusic plays.
+- **TurboDroid Auto.** An optional second app, installed from TurboSuite: in Android Auto it is a media app with a talk button that shows what TurboMusic plays. It has no screen on the phone.
 - **Gemini, if you want it.** With a key of your own it answers what no app can. It never gets your notes or tasks read out, and looks into an app only when you allow that for the app.
 - **Languages** are downloads: English, German, Spanish, French, Italian.
 

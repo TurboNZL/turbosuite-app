@@ -6,7 +6,7 @@ Two choices in TurboSuite (TurboMusic's page), both off by default, never both o
 |---|---|
 | `off` | Nothing |
 | `inside` | Its car screen gets a Talk button. Pressing it asks TurboSuite to listen. Tapping its widget opens TurboMusic, as before |
-| `instead` | It takes its car entry out of Android Auto, without leaving an empty player behind. Its media session stays: TurboSuite's screen plays it |
+| `instead` | It takes its car entry out of Android Auto, without leaving an empty player behind. Its media session stays: TurboDroid Auto's screen plays it (only with that app installed; without it the mode reads `off`) |
 
 **Say you can pair**: `<meta-data android:name="turbonzl.pairing" android:value="1" />` in the application. TurboSuite shows the choices only then.
 

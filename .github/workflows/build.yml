@@ -57,13 +57,16 @@ jobs:
         env: { VERSION: '${{ needs.core.outputs.version }}', SIGNED: '${{ steps.key.outputs.signed }}' }
         run: |
           mkdir -p out
-          gradle -p apps/android :kit:testDebugUnitTest :app:assembleRelease -PappVersion="$VERSION" -Pabis=arm64-v8a
+          gradle -p apps/android :kit:testDebugUnitTest :app:assembleRelease :car:assembleRelease -PappVersion="$VERSION" -Pabis=arm64-v8a
           cp apps/android/app/build/outputs/apk/release/app-release.apk "out/turbosuite-app-$VERSION-android.apk"
+          cp apps/android/car/build/outputs/apk/release/car-release.apk "out/turbodroid-auto-$VERSION-android.apk"
           gradle -p apps/android :app:assembleDebug -PappVersion="$VERSION" -Pabis=x86_64
           cp apps/android/app/build/outputs/apk/debug/app-debug.apk out/emulator.apk
-          cert=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs "out/turbosuite-app-$VERSION-android.apk" | grep -i 'certificate SHA-256'); echo "$cert"
           # an APK with another key could not update the app, and the other apps would not answer it: never release one
-          if [ "$SIGNED" = yes ] && ! echo "$cert" | grep -q 5039379be5058a5ed1c1299b79ecf2304efda0e1fe75e8e62d91d656f5a11364; then echo "::error::This is not signed with the TurboSuite key"; exit 1; fi
+          for apk in out/turbosuite-app-*.apk out/turbodroid-auto-*.apk; do
+            cert=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs "$apk" | grep -i 'certificate SHA-256'); echo "$apk $cert"
+            if [ "$SIGNED" = yes ] && ! echo "$cert" | grep -q 5039379be5058a5ed1c1299b79ecf2304efda0e1fe75e8e62d91d656f5a11364; then echo "::error::$apk is not signed with the TurboSuite key"; exit 1; fi
+          done
           ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out, retention-days: 3 }
@@ -111,4 +114,4 @@ jobs:
         with: { name: apk }
       - run: |
           TAG='v${{ needs.core.outputs.version }}'
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes ./turbosuite-app-*-android.apk
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes ./turbosuite-app-*-android.apk ./turbodroid-auto-*-android.apk

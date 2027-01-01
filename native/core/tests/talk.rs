@@ -236,7 +236,10 @@ fn call(c: &str) -> Value { json!({ "candidates": [{ "content": { "role": "model
     assert!(switches(&mut p));
     assert_eq!(mode(&mut p), "off");
     p.set("pair:inside", json!(true));
+    assert!(!p.ask("screen", json!({ "id": "app:music" })).to_string().contains("pair:instead"), "nowhere to play without TurboDroid Auto");
     p.set("pair:instead", json!(true));
+    assert_eq!(mode(&mut p), "off");
+    p.ask("facts", json!({ "car_version": "1" }));
     assert_eq!(mode(&mut p), "instead");
     p.set("pair:inside", json!(false));
     assert_eq!(mode(&mut p), "instead");
