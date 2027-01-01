@@ -1,18 +1,6 @@
 [
-  {
-    "file": "talk.webp",
-    "caption": "Ask by voice or by typing. Speech is heard on the phone."
-  },
-  {
-    "file": "apps.webp",
-    "caption": "The rest of the suite, installed and kept up to date from here."
-  },
-  {
-    "file": "connected.webp",
-    "caption": "An app is only touched once you connect it."
-  },
-  {
-    "file": "look.webp",
-    "caption": "Six looks, each in any colour."
-  }
+  { "file": "talk.png", "caption": "Talking to it on a computer." },
+  { "file": "apps.png", "caption": "The suite's apps, installed and updated from one place." },
+  { "file": "settings.png", "caption": "Settings." },
+  { "file": "look.png", "caption": "The looks." }
 ]
